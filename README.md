@@ -65,8 +65,8 @@
 ### 前置条件
 
 - Windows / macOS / Linux（本项目在 Windows 上开发验证）
-- JDK 17
-- Android SDK（compileSdk 37 / minSdk 36 / targetSdk 36）
+- JDK 21（Gradle 守护进程；应用 Java 编译目标仍为 11）
+- Android SDK（compileSdk 37 / minSdk 26 / targetSdk 36）
 
 ### 编译
 
@@ -103,6 +103,13 @@ keyPassword=<你的密码>
 产物输出到 `dist/`（debug + release 两个 APK）。未配置 `keystore.properties` 时 release 为未签名 APK。
 
 发布 GitHub Release 时，请把 APK 的 SHA-256 校验值附在 Release 说明里（`sha256sum dist/just-did-v<versionName>-release.apk`），并同步更新门户下载页 `just-did.github.io/download.html` 手机端卡片的版本号与校验值。
+
+## GitHub Actions 打包
+
+- **手动验收包**：在 GitHub 的 **Actions → Android APK** 中点 **Run workflow**。无论页面选中哪个分支，都会构建远端 `main` 的最新提交。运行详情页底部 **Artifacts** 提供带短提交号的 Debug APK 和 SHA-256 校验文件；不会创建 Release，不使用正式签名密钥。
+- **正式发布**：推送新的 `vX.Y.Z` 标签，工作流只构建该标签指向的提交。标签须与 `versionName` 一致，且 `versionCode` 要高于上一正式 APK。正式签名通过验签和证书指纹校验后，才把 APK 和 SHA-256 文件添加到同名的新 Release；不会覆盖旧版。正式签名仅从 GitHub 的 `android-release` 环境读取 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEY_ALIAS`、`ANDROID_STORE_PASSWORD`、`ANDROID_KEY_PASSWORD`。请用原发布密钥，勿把密钥文件或密码提交到仓库。
+- **手动验收**：建议在没有安装正式版的测试设备或模拟器上安装。Debug APK 与正式版签名不同，不能直接覆盖已有正式版。不要为装测试包而卸载存有本地记录的正式版。
+- **本地打包不变**：仍可运行 `./build-apk.sh`；本机没有签名配置时，只把生成的 Debug APK 当测试包，未签名的 Release APK 不能直接安装。
 
 ## HTTP API
 

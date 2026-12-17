@@ -1,0 +1,217 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || (github.event.created && !github.event.deleted)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    outputs:
+      commit: ${{ steps.package.outputs.commit }}
+      unsigned: ${{ steps.unsigned.outputs.artifact-id }}
+    steps:
+      - name: 检出远程 main 最新提交或事件指定的提交
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'refs/heads/main' || github.sha }}
+          persist-credentials: false
+
+      - name: 准备 JDK 21、Android SDK 37 和 Gradle
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
+          # API 37 在新版 SDK 中带小版本号；只选正式的 37.0。
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$sdk" --list > "$RUNNER_TEMP/sdk-packages"
+          platform=android-37
+          if grep -Eq '^[[:space:]]*platforms;android-37\.0[[:space:]]' "$RUNNER_TEMP/sdk-packages"; then
+            platform=android-37.0
+          fi
+          "$sdk" --install "platforms;$platform" 'build-tools;36.0.0'
+          test -s "$ANDROID_HOME/platforms/$platform/android.jar"
+
+          # 仅在临时运行器使用官方源，不改开发者本地镜像配置。
+          wrapper=gradle/wrapper/gradle-wrapper.properties
+          grep -q '^distributionUrl=.*/gradle-9\.3\.1-bin\.zip$' "$wrapper"
+          sed -i -e '/^distributionUrl=/d' -e '/^distributionSha256Sum=/d' "$wrapper"
+          echo 'distributionUrl=https://services.gradle.org/distributions/gradle-9.3.1-bin.zip' >> "$wrapper"
+          echo 'distributionSha256Sum=b266d5ff6b90eada6dc3b20cb090e3731302e553a27c5d3e4df1f0d76beaff06' >> "$wrapper"
+          sed -i '/maven("https:\/\/maven\.aliyun\.com\/repository\//d' settings.gradle.kts
+
+      - name: 执行 JVM 单测并构建 APK
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            bash ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+          else
+            [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
+            bash ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease
+          fi
+
+      - name: 确认源码和产物版本
+        id: package
+        run: |
+          commit=$(git rev-parse HEAD)
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "构建提交：$commit" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            apk=app/build/outputs/apk/debug/app-debug.apk
+            apksigner verify "$apk"
+            version=$(aapt dump badging "$apk" | sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p")
+            [[ "$version" =~ ^[A-Za-z0-9._+-]+$ ]]
+            name="just-did-v$version-${commit:0:12}-debug"
+            echo "name=$name" >> "$GITHUB_OUTPUT"
+            mkdir output
+            cp "$apk" "output/$name.apk"
+            cd output
+            sha256sum "$name.apk" | tee "$name.apk.sha256" >> "$GITHUB_STEP_SUMMARY"
+          else
+            test -s app/build/outputs/apk/release/app-release-unsigned.apk
+          fi
+
+      - name: 提供手动验收包及校验文件
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: output/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: 传递未签名构建产物至独立签名任务
+        id: unsigned
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-${{ github.run_attempt }}
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  sign:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    environment: android-release
+    timeout-minutes: 10
+    outputs:
+      signed: ${{ steps.signed.outputs.artifact-id }}
+      previous: ${{ steps.verify.outputs.previous }}
+    steps:
+      # 不检出仓库、不运行项目代码，只有签名步骤可访问密钥。
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.unsigned }}
+          merge-multiple: true
+
+      - name: 校验包名、标签和升级路径
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;36.0.0'
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
+          old=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [[ "$old" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$old" != "$GITHUB_REF_NAME" ]] ||
+            { echo '::error::无法确定上一正式版本，或此标签已经发布。'; exit 1; }
+          echo "previous=$old" >> "$GITHUB_OUTPUT"
+          gh release download "$old" --repo "$GITHUB_REPOSITORY" \
+            --pattern "just-did-$old-release.apk" --output previous.apk
+          apksigner verify --print-certs previous.apk > previous.cert
+          metadata() {
+            aapt dump badging "$1" | sed -n "s/^package: name='com\.zhouyp\.justdid' versionCode='\([0-9]*\)' versionName='\([^']*\)'.*/\1 v\2/p"
+          }
+          read -r code version <<< "$(metadata app-release-unsigned.apk)"
+          read -r old_code old_version <<< "$(metadata previous.apk)"
+          [[ "$version" == "$GITHUB_REF_NAME" && "$old_version" == "$old" && "$code" -gt "$old_code" ]] ||
+            { echo "::error::核对包名、标签及 versionCode（新：$version/$code，旧：$old_version/$old_code）。"; exit 1; }
+          zipalign -P 16 -f 4 app-release-unsigned.apk aligned.apk
+
+      - name: 用原发行密钥签名并核验签名证书
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -u
+          : "${ANDROID_KEYSTORE_BASE64:?缺少 ANDROID_KEYSTORE_BASE64}" "${ANDROID_KEY_ALIAS:?缺少 ANDROID_KEY_ALIAS}"
+          : "${ANDROID_STORE_PASSWORD:?缺少 ANDROID_STORE_PASSWORD}" "${ANDROID_KEY_PASSWORD:?缺少 ANDROID_KEY_PASSWORD}"
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/signing.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$key"
+          unset ANDROID_KEYSTORE_BASE64
+          mkdir output
+          apk="just-did-$GITHUB_REF_NAME-release.apk"
+          apksigner sign --ks "$key" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_STORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+            --v4-signing-enabled false --out "output/$apk" aligned.apk
+          apksigner verify --print-certs "output/$apk" > current.cert
+          fingerprint() { awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' "$1"; }
+          signer=$(fingerprint current.cert)
+          [[ "$signer" =~ ^[[:xdigit:]]{64}$ && "$signer" == "$(fingerprint previous.cert)" ]] ||
+            { echo '::error::与上一正式版签名证书不符，禁止发布。'; exit 1; }
+          cd output
+          sha256sum "$apk" | tee "$apk.sha256" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 传递已签名 APK 和校验文件
+        id: signed
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-${{ github.run_attempt }}
+          path: output/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  publish:
+    needs: [build, sign]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: android-release-publish
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.sign.outputs.signed }}
+          merge-multiple: true
+
+      - name: 确认标签及基线未变化，只创建新 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.build.outputs.commit }}
+          PREVIOUS: ${{ needs.sign.outputs.previous }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          current=$(gh api "$repo/commits/tags/$GITHUB_REF_NAME" --jq .sha)
+          latest=$(gh api "$repo/releases/latest" --jq .tag_name)
+          [[ "$current" == "$COMMIT" && "$latest" == "$PREVIOUS" ]] ||
+            { echo '::error::标签或最新正式版已变化，请复核后重新构建。'; exit 1; }
+          gh api --paginate "$repo/releases?per_page=100" --jq '.[].tag_name' > existing-tags
+          if grep -Fxq "$GITHUB_REF_NAME" existing-tags; then
+            echo '::error::同名 Release 已存在，禁止覆盖。'
+            exit 1
+          fi
+          apk="just-did-$GITHUB_REF_NAME-release.apk"
+          sha256sum --check "$apk.sha256"
+          sha=$(sha256sum "$apk" | cut -d' ' -f1)
+          gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --title "JustDid $GITHUB_REF_NAME" --notes "SHA-256: $sha"
