@@ -68,6 +68,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             apk=app/build/outputs/apk/debug/app-debug.apk
             apksigner verify "$apk"
+            aapt dump badging "$apk" | grep -Fq "package: name='com.zhouyp.justdid.debug'"
             version=$(aapt dump badging "$apk" | sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p")
             [[ "$version" =~ ^[A-Za-z0-9._+-]+$ ]]
             name="just-did-v$version-${commit:0:12}-debug"
