@@ -30,25 +30,24 @@ class PrivacyConsentUiTest {
         composeRule.onNodeWithText("欢迎使用 JustDid").assertIsDisplayed()
         composeRule.onNodeWithText("《隐私政策》").assertIsDisplayed().performClick()
         assertEquals("policy", action)
-        composeRule.onNodeWithText("不同意").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("不同意并退出").assertIsDisplayed().performClick()
         assertEquals("decline", action)
     }
 
     @Test
-    fun 拒绝后仅展示查看政策与重新选择() {
+    fun consentDialogCallsAcceptWhenConfirming() {
         var action = ""
         composeRule.setContent {
             JustDidTheme {
-                DeclinedScreen(
+                PrivacyConsentDialog(
                     onViewPolicy = { action = "policy" },
-                    onChooseAgain = { action = "again" }
+                    onDecline = { action = "decline" },
+                    onAccept = { action = "accept" }
                 )
             }
         }
 
-        composeRule.onNodeWithText("查看隐私政策").assertIsDisplayed()
-        composeRule.onNodeWithText("重新选择").assertIsDisplayed().performClick()
-        assertEquals("again", action)
-        composeRule.onNodeWithText("Just Did").assertDoesNotExist()
+        composeRule.onNodeWithText("同意并继续").assertIsDisplayed().performClick()
+        assertEquals("accept", action)
     }
 }

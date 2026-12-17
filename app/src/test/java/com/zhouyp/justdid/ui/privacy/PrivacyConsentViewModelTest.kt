@@ -19,15 +19,15 @@ class PrivacyConsentViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
-    fun `未同意时可拒绝并重新选择`() = runTest {
-        val repository = FakePrivacyConsentRepository(PrivacyConsentStatus.REQUIRED)
+    fun `withdrawn consent shows the consent gate again`() = runTest {
+        val repository = FakePrivacyConsentRepository(PrivacyConsentStatus.ACCEPTED)
         val viewModel = PrivacyConsentViewModel(repository)
         runCurrent()
 
-        assertEquals(PrivacyConsentUiState.Required, viewModel.uiState.value)
-        viewModel.decline()
-        assertEquals(PrivacyConsentUiState.Declined, viewModel.uiState.value)
-        viewModel.chooseAgain()
+        assertEquals(PrivacyConsentUiState.Accepted, viewModel.uiState.value)
+        repository.withdrawConsent()
+        runCurrent()
+
         assertEquals(PrivacyConsentUiState.Required, viewModel.uiState.value)
     }
 
