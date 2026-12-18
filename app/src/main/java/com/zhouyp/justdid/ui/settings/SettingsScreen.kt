@@ -3,34 +3,38 @@ package com.zhouyp.justdid.ui.settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.IndeterminateCheckBox
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,19 +49,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
-import com.zhouyp.justdid.ui.components.ConnectionIndicator
 import com.zhouyp.justdid.ui.navigation.Route
-import com.zhouyp.justdid.ui.qrcode.CustomScannerActivity
 import com.zhouyp.justdid.ui.privacy.PrivacyPolicyDialog
+import com.zhouyp.justdid.ui.qrcode.CustomScannerActivity
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -65,11 +65,11 @@ private sealed interface PendingClear {
     val message: String
 
     data object SelectedDates : PendingClear {
-        override val message = "确定清理所选日期的日报数据？"
+        override val message = "删除所选日期在这部手机上的日报缓存？电脑上的记录不会删除。"
     }
 
     data class TimeRange(val label: String, val cutoff: LocalDate) : PendingClear {
-        override val message = "确定清除${label}以前的数据？"
+        override val message = "删除${label}前的本机日报缓存？电脑上的记录不会删除。"
     }
 }
 
@@ -79,15 +79,11 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
-
     val scanLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
-        val contents = result.contents
-        if (!contents.isNullOrEmpty()) {
-            viewModel.connectToMaster(contents)
-        }
+        result.contents?.takeIf { it.isNotEmpty() }?.let(viewModel::connectToMaster)
     }
-
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(viewModel) {
         viewModel.settingsUiEvents.collect { event ->
             when (event) {
@@ -96,340 +92,223 @@ fun SettingsScreen(
             }
         }
     }
-
-    var pendingClearDialog by remember { mutableStateOf<PendingClear?>(null) }
-    var showWithdrawDialog by remember { mutableStateOf(false) }
-    var showPrivacyPolicy by remember { mutableStateOf(false) }
-
-    val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(viewModel, lifecycleOwner) {
         lifecycleOwner.lifecycle.addObserver(viewModel)
         onDispose { lifecycleOwner.lifecycle.removeObserver(viewModel) }
     }
 
+    var pendingClearDialog by remember { mutableStateOf<PendingClear?>(null) }
+    var showWithdrawDialog by remember { mutableStateOf(false) }
+    var showPrivacyPolicy by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+
     Column(
-        modifier = Modifier
-            .fillMaxSize()
+        modifier = Modifier.fillMaxSize()
+            .background(colors.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
             .verticalScroll(rememberScrollState())
-            .padding(bottom = 16.dp) // 底部间距增加2倍
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
-        // 紧凑标题栏（顶部间距增加2倍：12dp → 24dp）
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, top = 36.dp, bottom = 8.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ConnectionIndicator(
-                isConnected = uiState.isConnected,
-                onDisconnectedClick = {
-                    scanLauncher.launch(ScanOptions().apply {
-                        setCaptureActivity(CustomScannerActivity::class.java)
-                        setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                        setPrompt("扫描电脑端二维码连接")
-                        setBeepEnabled(false)
-                        setOrientationLocked(true)
-                    })
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { navController.popBackStack() }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                 }
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            Text(
-                text = "管理",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            Box {
-                IconButton(
-                    onClick = { viewModel.toggleDropdownMenu(true) },
-                    modifier = Modifier.padding(0.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = "更多选项"
+                Text("数据管理", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            }
+            Text("连接电脑、管理缓存，或把记录搬到新电脑。", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        }
+
+        SettingsGroup("同步与迁移") {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    modifier = Modifier.size(8.dp),
+                    shape = CircleShape,
+                    color = if (uiState.isConnected) colors.primary else colors.outline
+                ) {}
+                Column(Modifier.weight(1f)) {
+                    Text("电脑连接", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (uiState.isConnected) "已连接，可以获取日报" else "未连接，扫描电脑端连接码",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
                     )
                 }
-                DropdownMenu(
-                    expanded = uiState.showDropdownMenu,
-                    onDismissRequest = { viewModel.toggleDropdownMenu(false) }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("清除一周以前") },
-                        onClick = {
-                            viewModel.toggleDropdownMenu(false)
-                            pendingClearDialog = PendingClear.TimeRange(
-                                label = "一周",
-                                cutoff = LocalDate.now().minusDays(7)
-                            )
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("清除一月以前") },
-                        onClick = {
-                            viewModel.toggleDropdownMenu(false)
-                            pendingClearDialog = PendingClear.TimeRange(
-                                label = "一月",
-                                cutoff = LocalDate.now().minusMonths(1)
-                            )
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("清除一年以前") },
-                        onClick = {
-                            viewModel.toggleDropdownMenu(false)
-                            pendingClearDialog = PendingClear.TimeRange(
-                                label = "一年",
-                                cutoff = LocalDate.now().minusYears(1)
-                            )
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("隐私政策") },
-                        onClick = {
-                            viewModel.toggleDropdownMenu(false)
-                            showPrivacyPolicy = true
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("撤回隐私同意") },
-                        onClick = {
-                            viewModel.toggleDropdownMenu(false)
-                            showWithdrawDialog = true
-                        }
-                    )
+                if (!uiState.isConnected) {
+                    TextButton(onClick = {
+                        scanLauncher.launch(ScanOptions().apply {
+                            setCaptureActivity(CustomScannerActivity::class.java)
+                            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                            setPrompt("扫描电脑端二维码以连接")
+                            setBeepEnabled(false)
+                            setOrientationLocked(true)
+                        })
+                    }) { Text("扫码连接") }
                 }
+            }
+            HorizontalDivider(color = colors.outlineVariant)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("数据迁移", style = MaterialTheme.typography.titleSmall)
+                Text("用手机把旧电脑的记录转交给新电脑。", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                FilledTonalButton(
+                    onClick = { navController.navigate(Route.Migration.route) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("开始数据迁移") }
             }
         }
 
-        // 饼图区域
-        Spacer(modifier = Modifier.height(12.dp))
-        PieChartView(
-            usedBytes = uiState.cacheUsedBytes,
-            totalBytes = uiState.cacheTotalBytes,
-            onRefresh = { viewModel.refreshCacheUsage() }
-        )
+        SettingsGroup("本机存储") {
+            val usedRatio = if (uiState.cacheTotalBytes > 0L) {
+                (uiState.cacheUsedBytes.toDouble() / uiState.cacheTotalBytes).toFloat().coerceIn(0f, 1f)
+            } else 0f
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("日报缓存", style = MaterialTheme.typography.titleSmall)
+                    val used = android.text.format.Formatter.formatShortFileSize(context, uiState.cacheUsedBytes)
+                    val total = android.text.format.Formatter.formatShortFileSize(context, uiState.cacheTotalBytes)
+                    Text("已缓存 $used / 总空间 $total", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+                TextButton(onClick = viewModel::refreshCacheUsage) { Text("刷新") }
+            }
+            LinearProgressIndicator(progress = { usedRatio }, modifier = Modifier.fillMaxWidth())
+            HorizontalDivider(color = colors.outlineVariant)
 
-        TextButton(
-            onClick = { navController.navigate(Route.Migration.route) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp)
-        ) {
-            Text("数据迁移")
-        }
-        Spacer(modifier = Modifier.height(18.dp))
-
-        // 日历容器（带边框，模拟原型中的卡片样式），内含模式切换
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .border(1.dp, Color(0xFFCCCCCC), RoundedCornerShape(8.dp))
-                .padding(10.dp)
-        ) {
-            // 日历顶部：模式切换 + 月份导航
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CalendarModeButton("获取日报", CalendarMode.FETCH, uiState.mode, viewModel::toggleMode, Modifier.weight(1f))
+                CalendarModeButton("清理缓存", CalendarMode.CLEAR, uiState.mode, viewModel::toggleMode, Modifier.weight(1f))
+            }
+            val isAtCurrentMonth = !uiState.currentMonth.isBefore(YearMonth.now())
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ModeToggle(
-                    currentMode = uiState.mode,
-                    onModeChange = { mode -> viewModel.toggleMode(mode) },
-                    modifier = Modifier.weight(1f)
-                )
+                Text("${uiState.currentMonth.year}年${uiState.currentMonth.monthValue}月", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                IconButton(onClick = { viewModel.navigateMonth(-1) }) { Text("‹", style = MaterialTheme.typography.titleLarge) }
+                IconButton(onClick = { viewModel.navigateMonth(1) }, enabled = !isAtCurrentMonth) { Text("›", style = MaterialTheme.typography.titleLarge) }
+                SelectAllCheckbox(uiState.currentMonth, uiState.selectedDates, viewModel::toggleSelectAllInMonth)
+            }
+            CalendarGrid(uiState.currentMonth, uiState.selectedDates, uiState.reportStatus, viewModel::selectDate)
 
-                // 全选复选框
-                SelectAllCheckbox(
-                    currentMonth = uiState.currentMonth,
-                    selectedDates = uiState.selectedDates,
-                    onToggle = { viewModel.toggleSelectAllInMonth() }
-                )
-
-                // 月份导航（封顶当前月：下一页为未来月份时禁用）
-                val isAtCurrentMonth = !uiState.currentMonth.isBefore(YearMonth.now())
-                IconButton(
-                    onClick = { viewModel.navigateMonth(-1) },
-                    modifier = Modifier.padding(0.dp)
-                ) {
-                    Text("<", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                }
-                Text(
-                    text = "${uiState.currentMonth.year}年${uiState.currentMonth.monthValue}月",
-                    fontSize = 14.sp
-                )
-                IconButton(
-                    onClick = { viewModel.navigateMonth(1) },
-                    enabled = !isAtCurrentMonth,
-                    modifier = Modifier.padding(0.dp)
-                ) {
-                    Text(
-                        text = ">",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isAtCurrentMonth) Color.Gray else Color.Unspecified
-                    )
+            val buttonText = when (uiState.mode) {
+                CalendarMode.CLEAR -> if (uiState.isClearing) "正在清理…" else "清理所选日期"
+                CalendarMode.FETCH -> when {
+                    uiState.isFetching -> "正在获取…"
+                    !uiState.isConnected -> "获取日报（未连接）"
+                    else -> "获取所选日报"
                 }
             }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // 日期网格
-            CalendarGrid(
-                currentMonth = uiState.currentMonth,
-                selectedDates = uiState.selectedDates,
-                reportStatus = uiState.reportStatus,
-                onDateClick = { date -> viewModel.selectDate(date) }
-            )
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // 操作按钮
-        val buttonText = when (uiState.mode) {
-            CalendarMode.CLEAR -> if (uiState.isClearing) "清理中" else "清空已选"
-            CalendarMode.FETCH -> when {
-                uiState.isFetching -> "拉取中"
-                !uiState.isConnected -> "拉取已选（未连接）"
-                else -> "拉取已选"
-            }
-        }
-        Button(
-            onClick = {
-                when (uiState.mode) {
-                    CalendarMode.FETCH -> viewModel.fetchSelected()
-                    CalendarMode.CLEAR -> {
-                        if (uiState.selectedDates.isEmpty()) {
-                            viewModel.clearSelected()
-                        } else {
-                            pendingClearDialog = PendingClear.SelectedDates
-                        }
+            Button(
+                onClick = {
+                    if (uiState.mode == CalendarMode.FETCH) viewModel.fetchSelected()
+                    else if (uiState.selectedDates.isEmpty()) viewModel.clearSelected()
+                    else pendingClearDialog = PendingClear.SelectedDates
+                },
+                enabled = when (uiState.mode) {
+                    CalendarMode.CLEAR -> !uiState.isClearing
+                    CalendarMode.FETCH -> uiState.isConnected && !uiState.isFetching
+                },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            ) { Text(buttonText) }
+            androidx.compose.foundation.layout.Box {
+                TextButton(
+                    onClick = { viewModel.toggleDropdownMenu(true) },
+                    enabled = !uiState.isClearing
+                ) { Text("按时间范围清理…") }
+                DropdownMenu(
+                    expanded = uiState.showDropdownMenu,
+                    onDismissRequest = { viewModel.toggleDropdownMenu(false) }
+                ) {
+                    listOf(
+                        "一周" to LocalDate.now().minusDays(7),
+                        "一月" to LocalDate.now().minusMonths(1),
+                        "一年" to LocalDate.now().minusYears(1)
+                    ).forEach { (label, cutoff) ->
+                        DropdownMenuItem(text = { Text("清理${label}前的缓存") }, onClick = {
+                            viewModel.toggleDropdownMenu(false)
+                            pendingClearDialog = PendingClear.TimeRange(label, cutoff)
+                        })
                     }
                 }
-            },
-            enabled = when (uiState.mode) {
-                CalendarMode.CLEAR -> !uiState.isClearing
-                CalendarMode.FETCH -> uiState.isConnected && !uiState.isFetching
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp)
-                .height(44.dp),
-            shape = ButtonDefaults.outlinedShape,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF008CFF)
-            )
-        ) {
-            Text(
-                text = buttonText,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
-            )
+            }
+        }
+
+        SettingsGroup("隐私") {
+            Text("查看数据如何使用，或管理已授予的同意。", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            TextButton(onClick = { showPrivacyPolicy = true }) { Text("隐私政策") }
+            HorizontalDivider(color = colors.outlineVariant)
+            TextButton(onClick = { showWithdrawDialog = true }) {
+                Text("撤回隐私同意", color = colors.error)
+            }
         }
     }
 
     pendingClearDialog?.let { pending ->
         AlertDialog(
             onDismissRequest = { pendingClearDialog = null },
-            title = { Text("清理确认") },
+            title = { Text("清理本机缓存？") },
             text = { Text(pending.message) },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingClearDialog = null
-                        when (pending) {
-                            PendingClear.SelectedDates -> viewModel.clearSelected()
-                            is PendingClear.TimeRange -> viewModel.clearBefore(pending.cutoff)
-                        }
+                TextButton(onClick = {
+                    pendingClearDialog = null
+                    when (pending) {
+                        PendingClear.SelectedDates -> viewModel.clearSelected()
+                        is PendingClear.TimeRange -> viewModel.clearBefore(pending.cutoff)
                     }
-                ) {
-                    Text("确定")
-                }
+                }) { Text("确认清理", color = colors.error) }
             },
-            dismissButton = {
-                TextButton(onClick = { pendingClearDialog = null }) {
-                    Text("取消")
-                }
-            }
+            dismissButton = { TextButton(onClick = { pendingClearDialog = null }) { Text("取消") } }
         )
     }
     if (showWithdrawDialog) {
         AlertDialog(
             onDismissRequest = { showWithdrawDialog = false },
-            title = { Text("撤回隐私同意") },
-            text = {
-                Text(
-                    "撤回后，应用将停止提供记录与同步等核心功能。" +
-                        "此前保存的本地日报和电脑端连接地址不会自动删除。"
-                )
-            },
+            title = { Text("撤回隐私同意？") },
+            text = { Text("撤回后将停用记录、同步等核心功能。现有记录、缓存日报和电脑连接地址不会自动删除。") },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        showWithdrawDialog = false
-                        viewModel.withdrawPrivacyConsent()
-                    }
-                ) {
-                    Text("确认撤回")
-                }
+                TextButton(onClick = {
+                    showWithdrawDialog = false
+                    viewModel.withdrawPrivacyConsent()
+                }) { Text("确认撤回", color = colors.error) }
             },
-            dismissButton = {
-                TextButton(onClick = { showWithdrawDialog = false }) {
-                    Text("取消")
-                }
-            }
+            dismissButton = { TextButton(onClick = { showWithdrawDialog = false }) { Text("取消") } }
         )
     }
-    if (showPrivacyPolicy) {
-        PrivacyPolicyDialog(onDismiss = { showPrivacyPolicy = false })
+    if (showPrivacyPolicy) PrivacyPolicyDialog(onDismiss = { showPrivacyPolicy = false })
+}
+
+@Composable
+private fun SettingsGroup(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 2.dp)
+        )
+        Surface(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(18.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                content()
+            }
+        }
     }
 }
 
 @Composable
-private fun ModeToggle(
-    currentMode: CalendarMode,
-    onModeChange: (CalendarMode) -> Unit,
+private fun CalendarModeButton(
+    label: String,
+    mode: CalendarMode,
+    current: CalendarMode,
+    onSelect: (CalendarMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(modifier = modifier) {
-        // 蓝色圆点指示器
-        Box(
-            modifier = Modifier
-                .padding(end = 4.dp)
-                .width(10.dp)
-                .height(10.dp)
-                .clip(RoundedCornerShape(5.dp))
-                .background(Color(0xFF0065FF))
-                .align(Alignment.CenterVertically)
-        )
-
-        Text(
-            text = "清 除",
-            fontSize = 11.sp,
-            color = if (currentMode == CalendarMode.CLEAR)
-                MaterialTheme.colorScheme.primary
-            else
-                Color.Gray,
-            fontWeight = if (currentMode == CalendarMode.CLEAR)
-                FontWeight.Bold
-            else
-                FontWeight.Normal,
-            modifier = Modifier.clickable { onModeChange(CalendarMode.CLEAR) }
-        )
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Text(
-            text = "拉 取",
-            fontSize = 11.sp,
-            color = if (currentMode == CalendarMode.FETCH)
-                MaterialTheme.colorScheme.primary
-            else
-                Color.Gray,
-            fontWeight = if (currentMode == CalendarMode.FETCH)
-                FontWeight.Bold
-            else
-                FontWeight.Normal,
-            modifier = Modifier.clickable { onModeChange(CalendarMode.FETCH) }
-        )
+    if (mode == current) {
+        FilledTonalButton(onClick = { onSelect(mode) }, modifier = modifier) { Text(label) }
+    } else {
+        OutlinedButton(onClick = { onSelect(mode) }, modifier = modifier) { Text(label) }
     }
 }
 
@@ -439,28 +318,14 @@ private fun SelectAllCheckbox(
     selectedDates: Set<LocalDate>,
     onToggle: () -> Unit
 ) {
-    val allDatesInMonth = (1..currentMonth.lengthOfMonth())
-        .map { currentMonth.atDay(it) }
-        .toSet()
-    val selectedInMonth = selectedDates intersect allDatesInMonth
-
-    val (icon, description) = when {
-        selectedInMonth.isEmpty() ->
-            Icons.Outlined.CheckBoxOutlineBlank to "全选"
-        selectedInMonth.size == allDatesInMonth.size ->
-            Icons.Filled.CheckBox to "取消全选"
-        else ->
-            Icons.Filled.IndeterminateCheckBox to "取消选择"
+    val allDates = (1..currentMonth.lengthOfMonth()).map(currentMonth::atDay).toSet()
+    val selectedCount = selectedDates.count { it in allDates }
+    val (icon, description) = when (selectedCount) {
+        0 -> Icons.Outlined.CheckBoxOutlineBlank to "全选"
+        allDates.size -> Icons.Filled.CheckBox to "取消全选"
+        else -> Icons.Filled.IndeterminateCheckBox to "切换日期选择"
     }
-
-    IconButton(
-        onClick = onToggle,
-        modifier = Modifier.padding(0.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = description,
-            modifier = Modifier.size(20.dp)
-        )
+    IconButton(onClick = onToggle) {
+        Icon(icon, contentDescription = description, modifier = Modifier.size(20.dp))
     }
 }

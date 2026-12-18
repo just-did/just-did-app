@@ -3,6 +3,19 @@ package com.zhouyp.justdid.ui.migration
 import android.app.Activity
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -112,86 +125,127 @@ fun MigrationScreen(onBack: () -> Unit, viewModel: MigrationViewModel = hiltView
         onDispose { if (added) window?.clearFlags(flag) }
     }
 
+    val colors = MaterialTheme.colorScheme
+    val canScan = !state.working && target == null
+    val hasReadyPackage = state.packages.any { it.ready }
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxSize().background(colors.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onBack) { Text("返回") }
-                Text("数据迁移", style = MaterialTheme.typography.titleLarge)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                    Text("数据迁移", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                }
+                Surface(
+                    color = colors.primaryContainer,
+                    contentColor = colors.onPrimaryContainer,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("旧电脑 → 手机 → 新电脑", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text("手机只负责转交数据包，不会改动手机日记。合并前，可以在新电脑上先预览。", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
             }
-            Text("旧电脑 → 本手机 → 新电脑", style = MaterialTheme.typography.titleMedium)
-            Text("手机只中转数据包，不影响手机里的日记。合并在新电脑上确认。")
-        }
-        item {
-            Button(
-                onClick = { scan(MigrationRole.EXPORT) },
-                enabled = !state.working && target == null,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("收取 / 继续收取旧电脑的迁移包") }
         }
         if (state.working || state.notice != null) {
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val isError = !state.working && state.error
+                Surface(
+                    color = if (isError) colors.errorContainer else colors.secondaryContainer,
+                    contentColor = if (isError) colors.onErrorContainer else colors.onSecondaryContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (state.working) {
                             val progress = state.progress
-                            Text(progress?.message ?: "正在处理")
+                            Text(progress?.message ?: "正在处理", style = MaterialTheme.typography.titleSmall)
                             if (progress != null && progress.totalBytes > 0L) {
                                 LinearProgressIndicator(
                                     progress = { (progress.completedBytes.toDouble() / progress.totalBytes).toFloat().coerceIn(0f, 1f) },
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                                Text("已校验或交付分卷：${progress.completedParts} / ${progress.totalParts}")
+                                Text("已处理分卷：${progress.completedParts} / ${progress.totalParts}", style = MaterialTheme.typography.bodySmall)
                             } else {
                                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                             }
-                            if (state.canPause) TextButton(onClick = viewModel::pause) { Text("暂停") }
+                            if (state.canPause) TextButton(onClick = viewModel::pause) { Text("暂停传输") }
                         } else {
-                            state.notice?.let {
-                                Text(it, color = if (state.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-                            }
+                            state.notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                         }
                     }
                 }
             }
         }
         item {
-            HorizontalDivider()
-            Text("本机中转包", style = MaterialTheme.typography.titleMedium)
-            if (state.packages.isEmpty() && !state.working) {
-                Text("暂无迁移包。先在旧电脑发起导出，再扫码收取。")
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                MigrationStep("1", "旧电脑导出",
+                    "在旧电脑打开「导出迁移」，手机扫描导出码。中断后可再扫码继续。")
+                Button(
+                    onClick = { scan(MigrationRole.EXPORT) },
+                    enabled = canScan,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("扫描旧电脑导出码") }
+            }
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                HorizontalDivider(color = colors.outlineVariant)
+                MigrationStep("2", "新电脑接收",
+                    "在下方选择已校验的包，扫描新电脑的接收码。发送后回到新电脑，预览并确认合并。")
+                MigrationStep("3", "扫描完成回执",
+                    "新电脑完成合并后会显示回执码。在下方找到同一包并扫码，才能确认迁移完成。")
+                HorizontalDivider(color = colors.outlineVariant)
+                Text("手机中的转运包", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (state.packages.isEmpty() && !state.working) {
+                    Text("还没有转运包。先在旧电脑发起导出，再用上方按钮扫码。", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                } else if (!hasReadyPackage && !state.working) {
+                    Text("当前没有可发送的包。回到第 1 步继续读取。", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
             }
         }
         items(state.packages, key = { it.manifest.exportId }) { entry ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(formatSnapshot(entry.manifest.snapshotAt), style = MaterialTheme.typography.titleMedium)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant)
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(formatSnapshot(entry.manifest.snapshotAt), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     val size = String.format(Locale.getDefault(), "%.1f", entry.manifest.archiveBytes / 1048576.0)
-                    Text("$size MiB · ${entry.manifest.parts.size} 卷")
+                    Text("$size MiB，共 ${entry.manifest.parts.size} 卷", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     Text(when {
-                        !entry.ready -> "未收齐，请重扫旧电脑继续"
-                        entry.exportAcknowledged -> "迁移包已校验，旧电脑已确认"
-                        else -> "迁移包已校验，旧电脑回执待确认"
-                    })
-                    entry.attempt?.second?.let { phase -> Text(describePhase(phase)) }
+                        !entry.ready -> "未读完，重新扫描旧电脑导出码继续读取"
+                        entry.exportAcknowledged -> "完整性校验通过，旧电脑已确认"
+                        else -> "完整性校验通过，旧电脑未确认收到回执"
+                    }, style = MaterialTheme.typography.bodyMedium)
+                    entry.attempt?.second?.let { phase ->
+                        Text(describePhase(phase), style = MaterialTheme.typography.bodySmall, color = colors.primary)
+                    }
                     if (entry.ready) {
                         OutlinedButton(
                             onClick = { scan(MigrationRole.IMPORT, entry.manifest.exportId) },
-                            enabled = !state.working && target == null,
+                            enabled = canScan,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("扫描新电脑接收码") }
+                        ) { Text("第 2 步：扫描新电脑接收码") }
                         OutlinedButton(
                             onClick = { scan(MigrationRole.RECEIPT, entry.manifest.exportId) },
-                            enabled = !state.working && target == null,
+                            enabled = canScan,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("扫描新电脑完成回执码") }
+                        ) { Text("第 3 步：扫描完成回执码") }
                     }
-                    TextButton(
-                        onClick = { confirmDelete = entry },
-                        enabled = !state.working && target == null
-                    ) { Text("删除手机中转包") }
+                    TextButton(onClick = { confirmDelete = entry }, enabled = canScan) {
+                        Text("删除手机转运包", color = if (canScan) colors.error else colors.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -221,6 +275,27 @@ fun MigrationScreen(onBack: () -> Unit, viewModel: MigrationViewModel = hiltView
             }) { Text("删除") } },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("保留") } }
         )
+    }
+}
+
+@Composable
+private fun MigrationStep(number: String, title: String, description: String) {
+    val colors = MaterialTheme.colorScheme
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+        Surface(
+            color = colors.primaryContainer,
+            contentColor = colors.onPrimaryContainer,
+            shape = CircleShape,
+            modifier = Modifier.size(32.dp)
+        ) {
+            androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                Text(number, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(description, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+        }
     }
 }
 

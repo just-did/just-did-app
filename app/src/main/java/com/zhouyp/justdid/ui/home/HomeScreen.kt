@@ -2,33 +2,34 @@ package com.zhouyp.justdid.ui.home
 
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -40,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.contentDescription
@@ -55,7 +55,6 @@ import com.journeyapps.barcodescanner.ScanOptions
 import com.zhouyp.justdid.domain.model.DisplayRow
 import com.zhouyp.justdid.domain.model.RecordSource
 import com.zhouyp.justdid.domain.model.UpdatedIndexEntry
-import com.zhouyp.justdid.ui.components.ConnectionIndicator
 import com.zhouyp.justdid.ui.navigation.Route
 import com.zhouyp.justdid.ui.qrcode.CustomScannerActivity
 import java.time.LocalDate
@@ -166,128 +165,127 @@ fun HomeScreen(
             }
     }
 
+    val colors = MaterialTheme.colorScheme
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(colors.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .imePadding()
+            .padding(horizontal = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // 紧凑标题栏
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 4.dp, top = 36.dp, bottom = 8.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            ConnectionIndicator(
-                isConnected = uiState.isConnected,
-                onDisconnectedClick = {
-                    scanLauncher.launch(ScanOptions().apply {
-                        setCaptureActivity(CustomScannerActivity::class.java)
-                        setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                        setPrompt("扫描电脑端二维码连接")
-                        setBeepEnabled(false)
-                        setOrientationLocked(true)
-                    })
-                }
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Button(
-                onClick = { viewModel.pushStaging() },
-                enabled = uiState.isConnected && !uiState.isPushing,
-                modifier = Modifier.height(30.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                shape = ButtonDefaults.outlinedShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF008CFF)
-                )
-            ) {
-                Text(
-                    text = if (uiState.isPushing) "推送中" else "推送",
-                    fontSize = 13.sp
-                )
-            }
-            Spacer(modifier = Modifier.weight(1f))
             Text(
-                text = "Just Did",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
+                text = "刚刚做了什么",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onBackground,
+                modifier = Modifier.weight(1f)
             )
-            Spacer(modifier = Modifier.weight(1f))
-            IconButton(
-                onClick = { navController.navigate(Route.Settings.route) },
-                modifier = Modifier.padding(0.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Settings,
-                    contentDescription = "设置"
-                )
+            TextButton(onClick = { navController.navigate(Route.Settings.route) }) {
+                Text("数据管理")
             }
         }
 
-        // 记录列表区（填充剩余空间）；reverseLayout 底部锚定：今天在底部，历史在上方
-        LazyColumn(
-            state = listState,
-            reverseLayout = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .weight(1f)
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = colors.surfaceContainerLow,
+            border = BorderStroke(1.dp, colors.outlineVariant)
         ) {
-            items(uiState.displayRows, key = { it.key }) { row ->
-                when (row) {
-                    is DisplayRow.DayHeader -> DayHeaderItem(row)
-                    is DisplayRow.Placeholder ->
-                        PlaceholderItem(
-                            row = row,
-                            showLoadingIndicator = uiState.historyLoadingIndicatorEnabled,
-                            modifier = Modifier.fillParentMaxHeight()
-                        )
-                    is DisplayRow.TimeHeader -> TimeHeaderItem(row)
-                    is DisplayRow.ContentLine -> ContentLineItem(row)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (uiState.isConnected) "已连接电脑" else "未连接电脑",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (uiState.isConnected) colors.tertiary else colors.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    enabled = !uiState.isPushing,
+                    onClick = {
+                        scanLauncher.launch(ScanOptions().apply {
+                            setCaptureActivity(CustomScannerActivity::class.java)
+                            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                            setPrompt("扫描电脑端的同步二维码")
+                            setBeepEnabled(false)
+                            setOrientationLocked(true)
+                        })
+                    }
+                ) { Text("扫码连接") }
+                Button(
+                    onClick = { viewModel.pushStaging() },
+                    enabled = uiState.isConnected && !uiState.isPushing,
+                    contentPadding = PaddingValues(horizontal = 12.dp)
+                ) {
+                    Text(if (uiState.isPushing) "推送中" else "推送")
                 }
             }
         }
 
-        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-        // 输入区
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
+        // Keep the original reverse-layout and row keys so scroll/prefetch anchoring is unchanged.
+        Surface(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            shape = RoundedCornerShape(16.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.outlineVariant)
         ) {
-            Text(
-                text = "刚刚做了什么？",
-                fontSize = 16.sp,
-                color = Color.Gray,
-                modifier = Modifier.padding(top = 8.dp, bottom = 12.dp)
-            )
-
-            OutlinedTextField(
-                value = uiState.inputText,
-                onValueChange = viewModel::onInputTextChange,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(160.dp),
-                placeholder = { Text("") },
-                maxLines = 5
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Button(
-                onClick = { viewModel.record() },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 16.dp),
-                shape = ButtonDefaults.outlinedShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF008CFF)
-                )
+            LazyColumn(
+                state = listState,
+                reverseLayout = true,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxSize()
             ) {
-                Text(
-                    text = "记录",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
+                items(uiState.displayRows, key = { it.key }) { row ->
+                    when (row) {
+                        is DisplayRow.DayHeader -> DayHeaderItem(row)
+                        is DisplayRow.Placeholder ->
+                            PlaceholderItem(
+                                row = row,
+                                showLoadingIndicator = uiState.historyLoadingIndicatorEnabled,
+                                modifier = Modifier.fillParentMaxHeight()
+                            )
+                        is DisplayRow.TimeHeader -> TimeHeaderItem(row)
+                        is DisplayRow.ContentLine -> ContentLineItem(row)
+                    }
+                }
+            }
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            shape = RoundedCornerShape(14.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.outlineVariant)
+        ) {
+            Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "随手记录",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.primary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = { viewModel.record() },
+                        enabled = uiState.inputText.isNotBlank(),
+                        contentPadding = PaddingValues(horizontal = 14.dp)
+                    ) { Text("记录") }
+                }
+                OutlinedTextField(
+                    value = uiState.inputText,
+                    onValueChange = viewModel::onInputTextChange,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "记录内容" },
+                    placeholder = { Text("刚刚做了什么？") },
+                    maxLines = 3,
+                    shape = RoundedCornerShape(10.dp)
                 )
             }
         }
@@ -305,7 +303,7 @@ fun HomeScreen(
                         Text(
                             text = date.toString(),
                             fontSize = 13.sp,
-                            color = Color.Gray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -359,14 +357,14 @@ private fun DayHeaderItem(row: DisplayRow.DayHeader) {
             text = dayHeaderText(row.date),
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
-            color = Color.Gray,
-            modifier = Modifier.padding(top = 8.dp)
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 10.dp)
         )
         if (row.isEmptyToday) {
             Text(
                 text = "今天还没有记录",
                 fontSize = 14.sp,
-                color = Color.Gray,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp)
             )
         }
@@ -384,8 +382,8 @@ internal fun PlaceholderItem(
             text = dayHeaderText(row.date),
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
-            color = Color.Gray,
-            modifier = Modifier.padding(top = 8.dp)
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 10.dp)
         )
         Box(
             modifier = Modifier
@@ -399,7 +397,7 @@ internal fun PlaceholderItem(
                         .size(24.dp)
                         .semantics { contentDescription = "正在加载历史日报" },
                     strokeWidth = 2.dp,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -409,13 +407,18 @@ internal fun PlaceholderItem(
 @Composable
 private fun TimeHeaderItem(row: DisplayRow.TimeHeader) {
     val isStaging = row.source == RecordSource.STAGING
-    val accent = Color(0xFF008CFF)
+    val accent = MaterialTheme.colorScheme.primary
     Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.padding(top = 10.dp, end = 6.dp)
+                .size(width = 4.dp, height = 10.dp)
+                .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(3.dp))
+        )
         Text(
             text = row.time,
             fontSize = 14.sp,
-            color = if (isStaging) accent else Color.Gray,
-            modifier = Modifier.padding(top = 8.dp)
+            color = if (isStaging) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 10.dp)
         )
         if (isStaging) {
             Text(
@@ -431,12 +434,12 @@ private fun TimeHeaderItem(row: DisplayRow.TimeHeader) {
 @Composable
 private fun ContentLineItem(row: DisplayRow.ContentLine) {
     val isStaging = row.source == RecordSource.STAGING
-    val accent = Color(0xFF008CFF)
+    val accent = MaterialTheme.colorScheme.primary
     Text(
         text = row.text,
         fontSize = 16.sp,
-        color = if (isStaging) accent else Color.Unspecified,
-        modifier = Modifier.padding(bottom = 4.dp)
+        color = if (isStaging) accent else MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(start = 10.dp, bottom = 5.dp)
     )
 }
 
