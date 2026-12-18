@@ -3,6 +3,7 @@ package com.zhouyp.justdid.data.repository
 import android.content.Context
 import android.util.Log
 import com.google.gson.Gson
+import com.google.gson.JsonParser
 import com.zhouyp.justdid.data.local.db.dao.DailyReportIndexDao
 import com.zhouyp.justdid.data.local.db.entity.MobileDailyReportIndexEntity
 import com.zhouyp.justdid.data.remote.dto.PushResponse
@@ -111,7 +112,7 @@ class PushRepositoryImpl @Inject constructor(
             client.newCall(request).execute().use { response ->
                 val body = response.body?.string()
                 Log.d(TAG, "推送响应: code=${response.code}, body=$body")
-                classifyResponse(batchId, body)
+                migrationPushRejection(response.code, body) ?: classifyResponse(batchId, body)
             }
         } catch (e: Exception) {
             Log.e(TAG, "推送异常: ${e.javaClass.simpleName}: ${e.message}", e)
@@ -177,4 +178,24 @@ class PushRepositoryImpl @Inject constructor(
             else -> PushResult.Error(message)
         }
     }
+}
+
+/**
+ * A rejected batch is not safe to delete; HTTP 409 takes precedence over
+ * potentially misleading legacy response text.
+ */
+internal fun migrationPushRejection(httpCode: Int, body: String?): PushResult.Error? {
+    if (httpCode != 409) return null
+    val response = runCatching { JsonParser.parseString(body.orEmpty()).asJsonObject }.getOrNull()
+    val code = response?.get("code")?.takeIf { it.isJsonPrimitive }?.asString
+    val message = response?.get("message")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+    return PushResult.Error(
+        if (response?.get("reason")?.takeIf { it.isJsonPrimitive }?.asString == "MIGRATION_IN_PROGRESS" ||
+            code == "-6" || code == "MIGRATION_IN_PROGRESS" || message.contains("迁移")
+        ) {
+            "电脑正在迁移，同步稍后重试"
+        } else {
+            "电脑暂不能接收，同步稍后重试"
+        }
+    )
 }

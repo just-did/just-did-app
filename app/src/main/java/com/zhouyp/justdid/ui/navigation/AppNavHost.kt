@@ -5,6 +5,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.zhouyp.justdid.ui.home.HomeScreen
+import com.zhouyp.justdid.ui.migration.MigrationScreen
 import com.zhouyp.justdid.ui.settings.SettingsScreen
 
 @Composable
@@ -20,6 +21,9 @@ fun AppNavHost() {
         }
         composable(Route.Settings.route) {
             SettingsScreen(navController = navController)
+        }
+        composable(Route.Migration.route) {
+            MigrationScreen(onBack = { navController.popBackStack() })
         }
     }
 }

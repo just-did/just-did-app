@@ -55,6 +55,7 @@ import androidx.navigation.NavController
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.zhouyp.justdid.ui.components.ConnectionIndicator
+import com.zhouyp.justdid.ui.navigation.Route
 import com.zhouyp.justdid.ui.qrcode.CustomScannerActivity
 import com.zhouyp.justdid.ui.privacy.PrivacyPolicyDialog
 import java.time.LocalDate
@@ -208,6 +209,12 @@ fun SettingsScreen(
             onRefresh = { viewModel.refreshCacheUsage() }
         )
 
+        TextButton(
+            onClick = { navController.navigate(Route.Migration.route) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp)
+        ) {
+            Text("数据迁移")
+        }
         Spacer(modifier = Modifier.height(18.dp))
 
         // 日历容器（带边框，模拟原型中的卡片样式），内含模式切换
