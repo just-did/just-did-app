@@ -209,7 +209,7 @@ jobs:
           PREVIOUS: ${{ needs.sign.outputs.previous }}
         run: |
           repo="repos/$GITHUB_REPOSITORY"
-          current=$(gh api "$repo/commits/tags/$GITHUB_REF_NAME" --jq .sha)
+          current=$(gh api "$repo/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)
           latest=$(gh api "$repo/releases/latest" --jq .tag_name)
           [[ "$current" == "$COMMIT" && "$latest" == "$PREVIOUS" ]] ||
             { echo '::error::标签或最新正式版已变化，请复核后重新构建。'; exit 1; }
