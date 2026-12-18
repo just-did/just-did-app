@@ -194,7 +194,15 @@ jobs:
           artifact-ids: ${{ needs.sign.outputs.signed }}
           merge-multiple: true
 
-      - name: 确认标签及基线未变化，只创建新 Release
+      - name: 读取同一提交的版本说明
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+          path: release-source
+          sparse-checkout: .github/release-notes
+          persist-credentials: false
+
+      - name: 核对标签与基线并创建 Release 草稿
         env:
           GH_TOKEN: ${{ github.token }}
           COMMIT: ${{ needs.build.outputs.commit }}
@@ -213,6 +221,14 @@ jobs:
           apk="just-did-$GITHUB_REF_NAME-release.apk"
           sha256sum --check "$apk.sha256"
           sha=$(sha256sum "$apk" | cut -d' ' -f1)
+          notes_file="$RUNNER_TEMP/release-notes.md"
+          version_notes="release-source/.github/release-notes/$GITHUB_REF_NAME.md"
+          if [[ -f "$version_notes" ]]; then
+            cat "$version_notes" > "$notes_file"
+          else
+            : > "$notes_file"
+          fi
+          printf '\n\nSHA-256: %s\n' "$sha" >> "$notes_file"
           gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
-            --title "JustDid $GITHUB_REF_NAME" --notes "SHA-256: $sha"
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft --generate-notes \
+            --title "JustDid $GITHUB_REF_NAME" --notes "$(cat "$notes_file")"
