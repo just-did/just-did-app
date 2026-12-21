@@ -16,11 +16,17 @@ import com.zhouyp.justdid.domain.repository.HomeRepository
 import com.zhouyp.justdid.domain.repository.PushRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -33,8 +39,12 @@ data class HomeUiState(
     val displayRows: List<DisplayRow> = emptyList(),
     val anchorDate: LocalDate? = null,
     val scrollToTodayTick: Int = 0,
-    val historyLoadingIndicatorEnabled: Boolean = false
+    val historyLoadingIndicatorEnabled: Boolean = false,
+    val todayHasRecords: Boolean = false,
+    val pendingReportJump: PendingReportJump? = null
 )
+
+data class PendingReportJump(val date: LocalDate, val token: Long, val ready: Boolean = false)
 
 sealed interface PushUiEvent {
     data class Toast(val message: String) : PushUiEvent
@@ -56,7 +66,10 @@ class HomeViewModel @Inject constructor(
     private val _pushUiEvents = MutableSharedFlow<PushUiEvent>(extraBufferCapacity = 1)
     val pushUiEvents: SharedFlow<PushUiEvent> = _pushUiEvents
 
-    private var fullDates: List<LocalDate> = emptyList()
+    private val dataRevision = AtomicLong()
+    private var jumpToken = 0L
+    private var jumpJob: Job? = null
+    private val refreshMutex = Mutex()
 
     companion object {
         private const val CONTENT_CHUNK_SIZE = 500
@@ -65,7 +78,7 @@ class HomeViewModel @Inject constructor(
     init {
         viewModelScope.launch(Dispatchers.IO) {
             connectionRepository.isConnected.collect { connected ->
-                _uiState.value = _uiState.value.copy(isConnected = connected)
+                _uiState.update { it.copy(isConnected = connected) }
             }
         }
     }
@@ -84,32 +97,35 @@ class HomeViewModel @Inject constructor(
             _pushUiEvents.tryEmit(PushUiEvent.Toast("不支持连续换行"))
             return
         }
-        _uiState.value = _uiState.value.copy(inputText = text)
+        _uiState.update { it.copy(inputText = text) }
     }
 
     fun record() {
         val content = _uiState.value.inputText.trim()
         if (content.isEmpty()) return
+        cancelReportJump()
 
         viewModelScope.launch(Dispatchers.IO) {
-            homeRepository.saveRecord(content)
-            fullDates = homeRepository.getContentDates()
-            val today = fullDates.last()
-            val display = homeRepository.getDailyDisplay(today)
-            _uiState.value = _uiState.value.copy(
-                inputText = "",
-                contentDates = allDatesDesc(),
-                displays = mapOf(today to display),
-                anchorDate = today,
-                scrollToTodayTick = _uiState.value.scrollToTodayTick + 1,
-                historyLoadingIndicatorEnabled = false
-            ).withRows()
+            refreshMutex.withLock {
+                homeRepository.saveRecord(content)
+                dataRevision.incrementAndGet()
+                val today = LocalDate.now()
+                val dates = homeRepository.getContentDates().sortedDescending()
+                val display = homeRepository.getDailyDisplay(today)
+                _uiState.update { current ->
+                    current.copy(
+                        inputText = "",
+                        contentDates = dates,
+                        displays = mapOf(today to display),
+                        anchorDate = today,
+                        scrollToTodayTick = current.scrollToTodayTick + 1,
+                        historyLoadingIndicatorEnabled = false,
+                        todayHasRecords = display.groups.isNotEmpty(),
+                        pendingReportJump = null
+                    ).withRows()
+                }
+            }
         }
-    }
-
-    private fun allDatesDesc(): List<LocalDate> {
-        // 全量日期倒序：今天在首位（列表底部），历史在后（上方）
-        return fullDates.sortedDescending()
     }
 
     private fun buildDisplayRows(
@@ -163,54 +179,120 @@ class HomeViewModel @Inject constructor(
 
     fun loadDisplay(date: LocalDate) {
         viewModelScope.launch(Dispatchers.IO) {
+            val revision = dataRevision.get()
             if (_uiState.value.displays.containsKey(date)) return@launch
             val display = homeRepository.getDailyDisplay(date)
-            _uiState.value = _uiState.value.copy(
-                displays = _uiState.value.displays + (date to display)
+            _uiState.update { state ->
+                if (revision != dataRevision.get() || date !in state.contentDates || date in state.displays) {
+                    return@update state
+                }
+                state.copy(
+                    displays = state.displays + (date to display),
+                    todayHasRecords = if (date == LocalDate.now()) display.groups.isNotEmpty() else state.todayHasRecords
+                ).withRows()
+            }
+        }
+    }
+
+    fun jumpToReport(date: LocalDate) {
+        val state = _uiState.value
+        if (date !in selectableReportDates(state.contentDates, LocalDate.now(), state.todayHasRecords)) return
+        jumpJob?.cancel()
+        val request = PendingReportJump(date, ++jumpToken)
+        _uiState.update { it.copy(pendingReportJump = request) }
+
+        jumpJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val display = homeRepository.getDailyDisplay(date)
+                if (display.groups.isEmpty()) {
+                    if (_uiState.value.pendingReportJump?.token == request.token) {
+                        _uiState.update { current ->
+                            if (current.pendingReportJump?.token != request.token) return@update current
+                            current.copy(pendingReportJump = null)
+                        }
+                        _pushUiEvents.emit(PushUiEvent.Toast("这一天没有可查看的日报"))
+                        refreshDailyReport()
+                    }
+                    return@launch
+                }
+                _uiState.update { current ->
+                    if (current.pendingReportJump?.token != request.token) return@update current
+                    if (date !in current.contentDates) return@update current.copy(pendingReportJump = null)
+                    current.copy(
+                        anchorDate = date,
+                        displays = current.displays + (date to display),
+                        pendingReportJump = request.copy(ready = true)
+                    ).withRows()
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                if (_uiState.value.pendingReportJump?.token == request.token) {
+                    finishReportJump(request.token)
+                    _pushUiEvents.emit(PushUiEvent.Toast("暂时无法读取这一天的日报"))
+                }
+            }
+        }
+    }
+
+    fun returnToToday() {
+        cancelReportJump()
+        val today = LocalDate.now()
+        _uiState.update { state ->
+            state.copy(
+                contentDates = (state.contentDates + today).distinct().sortedDescending(),
+                anchorDate = today,
+                scrollToTodayTick = state.scrollToTodayTick + 1,
+                historyLoadingIndicatorEnabled = false
             ).withRows()
         }
+        loadDisplay(today)
+    }
+
+    fun finishReportJump(token: Long) {
+        _uiState.update { state ->
+            if (state.pendingReportJump?.token == token) state.copy(pendingReportJump = null) else state
+        }
+    }
+
+    fun cancelReportJump() {
+        jumpJob?.cancel()
+        _uiState.update { it.copy(pendingReportJump = null) }
     }
 
     fun onAnchorChanged(date: LocalDate) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val state = _uiState.value
-            if (state.anchorDate == date) return@launch
-
-            // 滚动中只更新锚点与加载，不做窗口淘汰（避免滚动中重建上方行导致视口跳变）
-            _uiState.value = state.copy(anchorDate = date)
-            loadDisplay(date)
+        val before = _uiState.value
+        if (before.anchorDate == date || before.pendingReportJump != null) return
+        _uiState.update { state ->
+            if (state.pendingReportJump != null) state else state.copy(anchorDate = date)
         }
+        loadDisplay(date)
     }
 
     fun prefetch(direction: Int) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val state = _uiState.value
-            val anchor = state.anchorDate ?: state.contentDates.firstOrNull() ?: return@launch
-            val index = state.contentDates.indexOf(anchor)
-            val target = state.contentDates.getOrNull(index + direction) ?: return@launch
-            loadDisplay(target)
-        }
+        val state = _uiState.value
+        if (state.pendingReportJump != null) return
+        val anchor = state.anchorDate ?: state.contentDates.firstOrNull() ?: return
+        val index = state.contentDates.indexOf(anchor)
+        val target = state.contentDates.getOrNull(index + direction) ?: return
+        loadDisplay(target)
     }
 
     fun onHistoryNavigationStarted() {
-        val state = _uiState.value
-        if (!state.historyLoadingIndicatorEnabled) {
-            _uiState.value = state.copy(historyLoadingIndicatorEnabled = true)
+        _uiState.update { state ->
+            if (state.historyLoadingIndicatorEnabled) state else state.copy(historyLoadingIndicatorEnabled = true)
         }
     }
 
     fun evictWindow(visibleDates: Set<LocalDate>) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val state = _uiState.value
-            val anchor = state.anchorDate ?: return@launch
+        _uiState.update { state ->
+            val anchor = state.anchorDate ?: return@update state
             val windowStart = anchor.minusDays(5)
             val windowEnd = anchor.plusDays(5)
             val filtered = state.displays.filterKeys {
-                it in visibleDates || (it in windowStart..windowEnd)
+                it == state.pendingReportJump?.date || it in visibleDates || (it in windowStart..windowEnd)
             }
-            if (filtered.size != state.displays.size) {
-                _uiState.value = state.copy(displays = filtered).withRows()
-            }
+            if (filtered.size == state.displays.size) state else state.copy(displays = filtered).withRows()
         }
     }
 
@@ -222,7 +304,7 @@ class HomeViewModel @Inject constructor(
 
     fun pushStaging() {
         if (_uiState.value.isPushing) return
-        _uiState.value = _uiState.value.copy(isPushing = true)
+        _uiState.update { it.copy(isPushing = true) }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 when (val result = pushRepository.push()) {
@@ -233,7 +315,7 @@ class HomeViewModel @Inject constructor(
                     is PushResult.Error -> _pushUiEvents.emit(PushUiEvent.Toast(result.message))
                 }
             } finally {
-                _uiState.value = _uiState.value.copy(isPushing = false)
+                _uiState.update { it.copy(isPushing = false) }
                 refreshDailyReport()
             }
         }
@@ -260,23 +342,37 @@ class HomeViewModel @Inject constructor(
 
     fun refreshDailyReport() {
         viewModelScope.launch(Dispatchers.IO) {
-            val state = _uiState.value
-            val anchor = state.anchorDate
-            fullDates = homeRepository.getContentDates()
-            val anchorExists = anchor != null && anchor in fullDates
-            val target = if (anchorExists) anchor else fullDates.last()
-            val display = homeRepository.getDailyDisplay(target)
-            _uiState.value = _uiState.value.copy(
-                contentDates = allDatesDesc(),
-                displays = mapOf(target to display),
-                anchorDate = target,
-                scrollToTodayTick = if (anchorExists) {
-                    state.scrollToTodayTick
-                } else {
-                    state.scrollToTodayTick + 1
-                },
-                historyLoadingIndicatorEnabled = false
-            ).withRows()
+            refreshMutex.withLock {
+                val revision = dataRevision.incrementAndGet()
+                val today = LocalDate.now()
+                val dates = homeRepository.getContentDates().sortedDescending()
+                val initial = _uiState.value
+                val preferred = initial.pendingReportJump?.date ?: initial.anchorDate
+                val target = preferred?.takeIf { it in dates } ?: today
+                val display = homeRepository.getDailyDisplay(target)
+                val todayDisplay = if (target == today) display else homeRepository.getDailyDisplay(today)
+
+                _uiState.update { current ->
+                    if (revision != dataRevision.get()) return@update current
+                    val pending = current.pendingReportJump?.takeIf { it.date in dates }
+                    val anchor = (pending?.date ?: current.anchorDate)?.takeIf { it in dates }
+                    // 刷新若与新的日期跳转交错，不用旧目标覆盖新选择。
+                    val nextDisplays = if (pending == null && (anchor == null || anchor == target)) {
+                        mapOf(target to display)
+                    } else {
+                        current.displays.filterKeys { it in dates } + (target to display)
+                    }
+                    current.copy(
+                        contentDates = dates,
+                        displays = nextDisplays,
+                        anchorDate = anchor ?: target,
+                        pendingReportJump = pending,
+                        scrollToTodayTick = if (anchor == null) current.scrollToTodayTick + 1 else current.scrollToTodayTick,
+                        historyLoadingIndicatorEnabled = false,
+                        todayHasRecords = todayDisplay.groups.isNotEmpty()
+                    ).withRows()
+                }
+            }
         }
     }
 }
