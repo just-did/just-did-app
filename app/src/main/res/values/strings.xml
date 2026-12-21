@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">JustDid</string>
+    <string name="desktop_switch_adapter_hint">可尝试在电脑端切换网卡。</string>
 </resources>

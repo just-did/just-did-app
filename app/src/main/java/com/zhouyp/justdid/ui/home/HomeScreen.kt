@@ -4,6 +4,8 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.imePadding
@@ -37,12 +39,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -60,13 +65,17 @@ import com.zhouyp.justdid.ui.qrcode.CustomScannerActivity
 import java.time.LocalDate
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 private data class DiscardPrompt(val batchId: String, val message: String)
 private data class ScrollSnapshot(
     val index: Int,
     val scrolling: Boolean,
     val userDragging: Boolean,
-    val date: LocalDate?
+    val date: LocalDate?,
+    val jumping: Boolean
 )
 
 @Composable
@@ -105,12 +114,70 @@ fun HomeScreen(
     }
 
     val listState = rememberLazyListState()
+    var pickerDateIso by rememberSaveable { mutableStateOf<String?>(null) }
+    val today = LocalDate.now()
+    val availableDates = remember(uiState.contentDates, today, uiState.todayHasRecords) {
+        selectableReportDates(uiState.contentDates, today, uiState.todayHasRecords)
+    }
+    pickerDateIso?.let { date ->
+        ReportDatePickerDialog(
+            initialDate = LocalDate.parse(date),
+            availableDates = availableDates,
+            onSelect = { selected ->
+                pickerDateIso = null
+                viewModel.jumpToReport(selected)
+            },
+            onReturnToToday = {
+                pickerDateIso = null
+                viewModel.returnToToday()
+            },
+            onDismissRequest = { pickerDateIso = null }
+        )
+    }
+
+    val jump = uiState.pendingReportJump
+    LaunchedEffect(jump) {
+        if (jump?.ready != true) return@LaunchedEffect
+        val deadline = 1_500L
+        val jumpKey = DisplayRow.DayHeader(jump.date).key
+        // 反向列表的项索引会在加载正文后变化，始终用当前日期行的稳定键定位。
+        withTimeoutOrNull(deadline) {
+            repeat(3) {
+                val index = uiState.displayRows.indexOfFirst { row ->
+                    row is DisplayRow.DayHeader && row.key == jumpKey
+                }
+                if (index < 0) return@withTimeoutOrNull
+                listState.scrollToItem(index)
+                val header = withTimeoutOrNull(300L) {
+                    snapshotFlow { listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == jumpKey } }
+                        .filterNotNull().first()
+                } ?: return@repeat
+                val layout = listState.layoutInfo
+                val rows = uiState.displayRows
+                val currentHeader = rows.indexOfFirst { it is DisplayRow.DayHeader && it.key == jumpKey }
+                if (currentHeader < 0) return@repeat
+                val openingKey = (currentHeader - 1 downTo 0).asSequence().map(rows::get)
+                    .takeWhile { it.date == jump.date }
+                    .firstOrNull { it is DisplayRow.ContentLine }?.key
+                // 最早的日报在列表边界可能已经正常贴顶，不要把可见的正文再次滚走。
+                if (layout.visibleItemsInfo.none { it.key == openingKey }) {
+                    val delta = reverseReportJumpDelta(layout.viewportEndOffset, header.offset, header.size)
+                    if (delta != 0f) listState.scrollBy(delta)
+                }
+                return@withTimeoutOrNull
+            }
+        }
+        viewModel.finishReportJump(jump.token)
+    }
     var userDragging by remember { mutableStateOf(false) }
 
     LaunchedEffect(listState.interactionSource) {
         listState.interactionSource.interactions.collect { interaction ->
             when (interaction) {
-                is DragInteraction.Start -> userDragging = true
+                is DragInteraction.Start -> {
+                    userDragging = true
+                    if (uiState.pendingReportJump != null) viewModel.cancelReportJump()
+                }
                 is DragInteraction.Stop, is DragInteraction.Cancel -> userDragging = false
                 else -> Unit
             }
@@ -135,12 +202,14 @@ fun HomeScreen(
                 index = index,
                 scrolling = scrolling,
                 userDragging = userDragging,
-                date = uiState.displayRows.getOrNull(index)?.date
+                date = uiState.displayRows.getOrNull(index)?.date,
+                jumping = uiState.pendingReportJump != null
             )
         }
             .distinctUntilChanged()
-            .collect { (index, scrolling, dragging, date) ->
+            .collect { (index, scrolling, dragging, date, jumping) ->
                 when {
+                    jumping -> previousIndex = index
                     scrolling -> {
                         date?.let { viewModel.onAnchorChanged(it) }
                         val prev = previousIndex
@@ -245,7 +314,10 @@ fun HomeScreen(
             ) {
                 items(uiState.displayRows, key = { it.key }) { row ->
                     when (row) {
-                        is DisplayRow.DayHeader -> DayHeaderItem(row)
+                        is DisplayRow.DayHeader -> DayHeaderItem(
+                            row = row,
+                            onClick = { pickerDateIso = row.date.toString() }
+                        )
                         is DisplayRow.Placeholder ->
                             PlaceholderItem(
                                 row = row,
@@ -351,14 +423,17 @@ fun HomeScreen(
 }
 
 @Composable
-private fun DayHeaderItem(row: DisplayRow.DayHeader) {
+private fun DayHeaderItem(row: DisplayRow.DayHeader, onClick: () -> Unit) {
     Column {
         Text(
             text = dayHeaderText(row.date),
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 10.dp)
+            modifier = Modifier.fillMaxWidth()
+                .testTag("report-header-${row.date}")
+                .clickable(role = Role.Button, onClickLabel = "选择日报日期", onClick = onClick)
+                .padding(top = 10.dp)
         )
         if (row.isEmptyToday) {
             Text(

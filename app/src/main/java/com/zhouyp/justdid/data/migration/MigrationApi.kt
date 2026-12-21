@@ -1,6 +1,7 @@
 package com.zhouyp.justdid.data.migration
 
 import com.google.gson.JsonObject
+import com.zhouyp.justdid.data.remote.isDesktopConnectionFailure
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -41,6 +42,8 @@ class MigrationHttpException(
     val error: MigrationRemoteError,
     val missingParts: List<Int> = emptyList(),
 ) : IOException(error.message)
+
+internal class MigrationNetworkException(message: String) : IOException(message)
 
 data class MigrationReceiptCounts(
     val existing: Long,
@@ -250,9 +253,10 @@ class MigrationApi(private val pairing: MigrationPairing) : AutoCloseable {
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
-                // Downstream sees a typed TLS error or a safe generic transport error.
+                // 只传递安全的提示分类，不把原始连接异常交给界面。
                 if (continuation.isActive) continuation.resumeWithException(
                     if (e is javax.net.ssl.SSLException) javax.net.ssl.SSLException("电脑身份验证失败，请重新扫码")
+                    else if (e.isDesktopConnectionFailure()) MigrationNetworkException("连接电脑失败，请检查网络后重试")
                     else IOException("连接电脑失败，请检查网络后重试"),
                 )
             }

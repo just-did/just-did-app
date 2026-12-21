@@ -70,6 +70,7 @@ class HomeRepositoryImpl @Inject constructor(
             val dates = mutableSetOf<LocalDate>()
 
             stagingDir.listFiles().orEmpty().forEach { file ->
+                if (!file.isFile || file.length() == 0L) return@forEach
                 stagingFileNamePattern.matchEntire(file.name)?.let { match ->
                     val dateStr = match.groupValues[1]
                     dates.add(LocalDate.parse(dateStr, DateTimeFormatter.ofPattern("yyyyMMdd")))
@@ -78,7 +79,8 @@ class HomeRepositoryImpl @Inject constructor(
 
             indexDao.getAll().forEach { entry ->
                 val date = LocalDate.of(entry.year, entry.month, entry.day)
-                if (reportFileFor(date).exists()) {
+                val report = reportFileFor(date)
+                if (report.isFile && report.length() > 0L) {
                     dates.add(date)
                 }
             }

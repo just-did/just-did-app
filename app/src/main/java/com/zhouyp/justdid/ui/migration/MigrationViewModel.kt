@@ -1,14 +1,19 @@
 package com.zhouyp.justdid.ui.migration
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zhouyp.justdid.data.migration.MigrationFlowException
 import com.zhouyp.justdid.data.migration.MigrationHttpException
 import com.zhouyp.justdid.data.migration.MigrationManifest
+import com.zhouyp.justdid.data.migration.MigrationNetworkException
 import com.zhouyp.justdid.data.migration.MigrationPairing
 import com.zhouyp.justdid.data.migration.MigrationRepository
 import com.zhouyp.justdid.data.migration.MigrationRole
+import com.zhouyp.justdid.data.remote.desktopConnectionFailureMessage
+import com.zhouyp.justdid.data.remote.withDesktopSwitchAdapterHint
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,7 +38,8 @@ data class MigrationUiState(
 
 @HiltViewModel
 class MigrationViewModel @Inject constructor(
-    private val repository: MigrationRepository
+    private val repository: MigrationRepository,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(MigrationUiState())
     val state = mutableState.asStateFlow()
@@ -139,8 +145,10 @@ class MigrationViewModel @Inject constructor(
             else -> "电脑端暂时无法继续迁移（HTTP ${error.statusCode}）。请在电脑端查看状态，已保存的分卷会保留。"
         }
         is SSLException -> "无法验证电脑的连接身份。请确认在同一局域网并重新扫描电脑上的二维码。"
-        is SocketTimeoutException -> "连接超时。请检查手机和对应电脑能否互通；重扫后可继续。"
-        is IOException -> "传输或保存中断。请检查网络和剩余空间，重扫后可继续。"
+        is SocketTimeoutException -> context.withDesktopSwitchAdapterHint("连接超时。请检查手机和对应电脑能否互通；重扫后可继续。")
+        is IOException -> if (error is MigrationNetworkException) {
+            context.withDesktopSwitchAdapterHint("传输或保存中断。请检查网络和剩余空间，重扫后可继续。")
+        } else context.desktopConnectionFailureMessage(error, "传输或保存中断。请检查网络和剩余空间，重扫后可继续。")
         else -> "未能读取迁移包。请确认扫码与包是否匹配，然后重试。"
     }
 }
