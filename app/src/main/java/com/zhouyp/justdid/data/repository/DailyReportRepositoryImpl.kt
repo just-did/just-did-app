@@ -5,6 +5,7 @@ import android.util.Log
 import com.google.gson.Gson
 import com.zhouyp.justdid.data.local.db.dao.DailyReportIndexDao
 import com.zhouyp.justdid.data.local.db.entity.MobileDailyReportIndexEntity
+import com.zhouyp.justdid.data.remote.desktopConnectionFailureMessage
 import com.zhouyp.justdid.data.remote.dto.FetchIndexResponse
 import com.zhouyp.justdid.domain.model.FetchIndexResult
 import com.zhouyp.justdid.domain.model.FetchResult
@@ -113,7 +114,7 @@ class DailyReportRepositoryImpl @Inject constructor(
             }
         } catch (e: Exception) {
             Log.e(TAG, "拉取异常: ${e.javaClass.simpleName}: ${e.message}", e)
-            FetchResult.Error(ERROR_MESSAGE)
+            FetchResult.Error(context.desktopConnectionFailureMessage(e, ERROR_MESSAGE))
         }
     }
 
@@ -171,7 +172,7 @@ class DailyReportRepositoryImpl @Inject constructor(
             }
         } catch (e: Exception) {
             Log.e(TAG, "索引拉取异常: ${e.javaClass.simpleName}: ${e.message}", e)
-            FetchIndexResult.Error(ERROR_MESSAGE)
+            FetchIndexResult.Error(context.desktopConnectionFailureMessage(e, ERROR_MESSAGE))
         }
     }
 

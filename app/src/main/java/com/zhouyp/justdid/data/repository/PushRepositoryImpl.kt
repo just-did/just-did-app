@@ -6,6 +6,7 @@ import com.google.gson.Gson
 import com.google.gson.JsonParser
 import com.zhouyp.justdid.data.local.db.dao.DailyReportIndexDao
 import com.zhouyp.justdid.data.local.db.entity.MobileDailyReportIndexEntity
+import com.zhouyp.justdid.data.remote.desktopConnectionFailureMessage
 import com.zhouyp.justdid.data.remote.dto.PushResponse
 import com.zhouyp.justdid.domain.BatchIdGenerator
 import com.zhouyp.justdid.domain.model.PushResult
@@ -116,7 +117,7 @@ class PushRepositoryImpl @Inject constructor(
             }
         } catch (e: Exception) {
             Log.e(TAG, "推送异常: ${e.javaClass.simpleName}: ${e.message}", e)
-            PushResult.Error("推送失败，请稍后重试")
+            PushResult.Error(context.desktopConnectionFailureMessage(e, "推送失败，请稍后重试"))
         } finally {
             zipFile.delete()
         }
