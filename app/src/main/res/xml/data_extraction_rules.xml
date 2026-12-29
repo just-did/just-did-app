@@ -9,7 +9,11 @@
         <include .../>
         <exclude .../>
         -->
+        <exclude domain="sharedpref" path="theme_picker.xml"/>
     </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="theme_picker.xml"/>
+    </device-transfer>
     <!--
     <device-transfer>
         <include .../>

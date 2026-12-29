@@ -13,6 +13,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.zhouyp.justdid.ui.theme.justDidTokens
+import com.zhouyp.justdid.ui.theme.semanticForeground
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ButtonDefaults
 import kotlinx.coroutines.launch
 
 @Composable
@@ -36,6 +40,7 @@ fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
         },
         dismissButton = {
             TextButton(
+                colors = ButtonDefaults.textButtonColors(contentColor=semanticForeground(justDidTokens().link,MaterialTheme.colorScheme.surfaceContainerHigh,MaterialTheme.colorScheme.onSurface)),
                 onClick = {
                     scope.launch {
                         if (!openOnlinePrivacyPolicy(context)) {

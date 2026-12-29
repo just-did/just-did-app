@@ -1,0 +1,2358 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:justdid:home-ui-contract:1",
+  "title": "JustDid Home UI Contract v1 - read-only projections and approved template actions",
+  "$defs": {
+    "home": {
+      "type": "object",
+      "properties": {
+        "jd_home_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "jd_selected_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "jd_connected": {
+          "type": "boolean"
+        },
+        "jd_pushing": {
+          "type": "boolean"
+        },
+        "jd_can_record": {
+          "type": "boolean"
+        },
+        "jd_can_push": {
+          "type": "boolean"
+        },
+        "jd_loading": {
+          "type": "boolean"
+        },
+        "jd_empty": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "jd_home_date",
+        "jd_selected_date",
+        "jd_connected",
+        "jd_pushing",
+        "jd_can_record",
+        "jd_can_push",
+        "jd_loading",
+        "jd_empty"
+      ],
+      "additionalProperties": false
+    },
+    "dayHeader": {
+      "type": "object",
+      "properties": {
+        "jd_day_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "jd_day_title": {
+          "type": "string"
+        },
+        "jd_weekday": {
+          "type": "string"
+        },
+        "jd_is_today": {
+          "type": "boolean"
+        },
+        "jd_has_report": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "jd_day_date",
+        "jd_day_title",
+        "jd_weekday",
+        "jd_is_today",
+        "jd_has_report"
+      ],
+      "additionalProperties": false
+    },
+    "entry": {
+      "type": "object",
+      "properties": {
+        "jd_entry_time": {
+          "type": "string"
+        },
+        "jd_entry_text": {
+          "type": "string"
+        },
+        "jd_entry_status": {
+          "type": "string"
+        },
+        "jd_entry_source": {
+          "enum": [
+            "REPORT",
+            "STAGING"
+          ]
+        },
+        "jd_is_continuation": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "jd_entry_time",
+        "jd_entry_text",
+        "jd_entry_status",
+        "jd_entry_source",
+        "jd_is_continuation"
+      ],
+      "additionalProperties": false
+    },
+    "style": {
+      "type": "object",
+      "properties": {
+        "jd_surface": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{8}$"
+        },
+        "jd_on_surface": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{8}$"
+        },
+        "jd_status_color": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{8}$"
+        },
+        "jd_primary": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{8}$"
+        },
+        "jd_on_primary": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{8}$"
+        },
+        "jd_background": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{8}$"
+        },
+        "jd_on_background": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{8}$"
+        },
+        "jd_surface_variant": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{8}$"
+        },
+        "jd_on_surface_variant": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{8}$"
+        },
+        "jd_outline": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{8}$"
+        },
+        "jd_secondary": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{8}$"
+        },
+        "jd_on_secondary": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{8}$"
+        },
+        "jd_pending": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{8}$"
+        },
+        "jd_body_font_sp": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "jd_title_small_sp": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "jd_label_sp": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "jd_surface",
+        "jd_on_surface",
+        "jd_status_color",
+        "jd_primary",
+        "jd_on_primary",
+        "jd_background",
+        "jd_on_background",
+        "jd_surface_variant",
+        "jd_on_surface_variant",
+        "jd_outline",
+        "jd_secondary",
+        "jd_on_secondary",
+        "jd_pending",
+        "jd_body_font_sp",
+        "jd_title_small_sp",
+        "jd_label_sp"
+      ],
+      "additionalProperties": false
+    },
+    "registeredSlots": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "justdid.topbar",
+          "justdid.feed",
+          "justdid.composer",
+          "justdid.week"
+        ]
+      },
+      "uniqueItems": true,
+      "allOf": [
+        {
+          "contains": {
+            "const": "justdid.topbar"
+          }
+        },
+        {
+          "contains": {
+            "const": "justdid.feed"
+          }
+        },
+        {
+          "contains": {
+            "const": "justdid.composer"
+          }
+        }
+      ]
+    },
+    "dayTemplateTap": {
+      "type": "object",
+      "properties": {
+        "typed": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "custom"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        "log_id": {
+          "const": "open_day"
+        }
+      },
+      "required": [
+        "typed",
+        "log_id"
+      ],
+      "additionalProperties": false
+    },
+    "homeV2": {
+      "type": "object",
+      "properties": {
+        "jd_home_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "jd_selected_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "jd_connected": {
+          "type": "boolean"
+        },
+        "jd_pushing": {
+          "type": "boolean"
+        },
+        "jd_can_record": {
+          "type": "boolean"
+        },
+        "jd_can_push": {
+          "type": "boolean"
+        },
+        "jd_loading": {
+          "type": "boolean"
+        },
+        "jd_empty": {
+          "type": "boolean"
+        },
+        "jd_light_art_visibility": {
+          "enum": [
+            "visible",
+            "gone"
+          ]
+        },
+        "jd_dark_art_visibility": {
+          "enum": [
+            "visible",
+            "gone"
+          ]
+        }
+      },
+      "required": [
+        "jd_home_date",
+        "jd_selected_date",
+        "jd_connected",
+        "jd_pushing",
+        "jd_can_record",
+        "jd_can_push",
+        "jd_loading",
+        "jd_empty",
+        "jd_light_art_visibility",
+        "jd_dark_art_visibility"
+      ],
+      "additionalProperties": false
+    },
+    "dayHeaderV2": {
+      "type": "object",
+      "properties": {
+        "jd_day_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "jd_day_title": {
+          "type": "string"
+        },
+        "jd_weekday": {
+          "type": "string"
+        },
+        "jd_is_today": {
+          "type": "boolean"
+        },
+        "jd_has_report": {
+          "type": "boolean"
+        },
+        "jd_day_number": {
+          "type": "string",
+          "pattern": "^(?:[1-9]|[12][0-9]|3[01])$"
+        },
+        "jd_day_month": {
+          "type": "string",
+          "pattern": "^(?:[1-9]|1[0-2])\\u6708$"
+        },
+        "jd_day_month_zh": {
+          "enum": [
+            "一月",
+            "二月",
+            "三月",
+            "四月",
+            "五月",
+            "六月",
+            "七月",
+            "八月",
+            "九月",
+            "十月",
+            "十一月",
+            "十二月"
+          ]
+        },
+        "jd_day_short": {
+          "type": "string",
+          "pattern": "^(?:0[1-9]|1[0-2])\\.(?:0[1-9]|[12][0-9]|3[01])$"
+        },
+        "jd_day_relative": {
+          "enum": [
+            "",
+            "今天",
+            "昨天"
+          ]
+        },
+        "jd_weekday_short": {
+          "enum": [
+            "一",
+            "二",
+            "三",
+            "四",
+            "五",
+            "六",
+            "日"
+          ]
+        },
+        "jd_weekday_label": {
+          "enum": [
+            "周一",
+            "周二",
+            "周三",
+            "周四",
+            "周五",
+            "周六",
+            "周日"
+          ]
+        },
+        "jd_day_detail": {
+          "type": "string"
+        },
+        "jd_relative_visibility": {
+          "enum": [
+            "visible",
+            "gone"
+          ]
+        },
+        "jd_today_visibility": {
+          "enum": [
+            "visible",
+            "gone"
+          ]
+        },
+        "jd_history_visibility": {
+          "enum": [
+            "visible",
+            "gone"
+          ]
+        },
+        "jd_day_short_slash": {
+          "type": "string",
+          "pattern": "^(?:0[1-9]|1[0-2])/(?:0[1-9]|[12][0-9]|3[01])$"
+        },
+        "jd_day_relative_weekday": {
+          "type": "string",
+          "pattern": "^(?:(?:\\u4eca\\u5929|\\u6628\\u5929) \\u00b7 )?\\u5468[\\u4e00\\u4e8c\\u4e09\\u56db\\u4e94\\u516d\\u65e5]$"
+        },
+        "jd_day_record_count_label": {
+          "type": "string",
+          "pattern": "^(?:[0-9]+ \\u6761\\u8bb0\\u5f55)?$"
+        },
+        "jd_day_empty_text": {
+          "enum": [
+            "",
+            "今天还没有记录"
+          ]
+        },
+        "jd_day_empty_visibility": {
+          "enum": [
+            "visible",
+            "gone"
+          ]
+        }
+      },
+      "required": [
+        "jd_day_date",
+        "jd_day_title",
+        "jd_weekday",
+        "jd_is_today",
+        "jd_has_report",
+        "jd_day_number",
+        "jd_day_month",
+        "jd_day_month_zh",
+        "jd_day_short",
+        "jd_day_relative",
+        "jd_weekday_short",
+        "jd_weekday_label",
+        "jd_day_detail",
+        "jd_relative_visibility",
+        "jd_today_visibility",
+        "jd_history_visibility",
+        "jd_day_short_slash",
+        "jd_day_relative_weekday",
+        "jd_day_record_count_label",
+        "jd_day_empty_text",
+        "jd_day_empty_visibility"
+      ],
+      "additionalProperties": false
+    },
+    "entryV2": {
+      "type": "object",
+      "properties": {
+        "jd_entry_time": {
+          "type": "string"
+        },
+        "jd_entry_text": {
+          "type": "string"
+        },
+        "jd_entry_status": {
+          "type": "string"
+        },
+        "jd_entry_source": {
+          "enum": [
+            "REPORT",
+            "STAGING"
+          ]
+        },
+        "jd_is_continuation": {
+          "type": "boolean"
+        },
+        "jd_entry_sync_label": {
+          "enum": [
+            "",
+            "未同步",
+            "已同步"
+          ]
+        },
+        "jd_entry_is_first": {
+          "type": "boolean"
+        },
+        "jd_entry_is_last": {
+          "type": "boolean"
+        },
+        "jd_entry_is_day_first": {
+          "type": "boolean"
+        },
+        "jd_entry_is_day_last": {
+          "type": "boolean"
+        },
+        "jd_status_visibility": {
+          "enum": [
+            "visible",
+            "gone"
+          ]
+        },
+        "jd_time_visibility": {
+          "enum": [
+            "visible",
+            "gone"
+          ]
+        },
+        "jd_synced_visibility": {
+          "enum": [
+            "visible",
+            "gone"
+          ]
+        },
+        "jd_day_separator_visibility": {
+          "enum": [
+            "visible",
+            "gone"
+          ]
+        },
+        "jd_entry_group_time": {
+          "type": "string"
+        },
+        "jd_entry_group_sync_label": {
+          "enum": [
+            "",
+            "已同步",
+            "未同步"
+          ]
+        },
+        "jd_entry_group_footer_visibility": {
+          "enum": [
+            "visible",
+            "gone"
+          ]
+        },
+        "jd_entry_group_pending_visibility": {
+          "enum": [
+            "visible",
+            "gone"
+          ]
+        },
+        "jd_entry_group_synced_visibility": {
+          "enum": [
+            "visible",
+            "gone"
+          ]
+        }
+      },
+      "required": [
+        "jd_entry_time",
+        "jd_entry_text",
+        "jd_entry_status",
+        "jd_entry_source",
+        "jd_is_continuation",
+        "jd_entry_sync_label",
+        "jd_entry_is_first",
+        "jd_entry_is_last",
+        "jd_entry_is_day_first",
+        "jd_entry_is_day_last",
+        "jd_status_visibility",
+        "jd_time_visibility",
+        "jd_synced_visibility",
+        "jd_day_separator_visibility",
+        "jd_entry_group_time",
+        "jd_entry_group_sync_label",
+        "jd_entry_group_footer_visibility",
+        "jd_entry_group_pending_visibility",
+        "jd_entry_group_synced_visibility"
+      ],
+      "additionalProperties": false
+    },
+    "homeStyleV2": {
+      "type": "object",
+      "properties": {
+        "jd_surface": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_on_surface": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_status_color": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_primary": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_on_primary": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_background": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_on_background": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_surface_variant": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_on_surface_variant": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_outline": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_secondary": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_on_secondary": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_pending": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_body_font_sp": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "jd_title_small_sp": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "jd_label_sp": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "jd_surface",
+        "jd_on_surface",
+        "jd_status_color",
+        "jd_primary",
+        "jd_on_primary",
+        "jd_background",
+        "jd_on_background",
+        "jd_surface_variant",
+        "jd_on_surface_variant",
+        "jd_outline",
+        "jd_secondary",
+        "jd_on_secondary",
+        "jd_pending",
+        "jd_body_font_sp",
+        "jd_title_small_sp",
+        "jd_label_sp"
+      ],
+      "additionalProperties": false,
+      "patternProperties": {
+        "^jd_local_[a-z0-9_]{1,48}$": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        }
+      },
+      "maxProperties": 48
+    },
+    "dayStyleV2": {
+      "type": "object",
+      "properties": {
+        "jd_surface": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_on_surface": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_status_color": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_primary": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_on_primary": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_background": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_on_background": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_surface_variant": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_on_surface_variant": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_outline": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_secondary": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_on_secondary": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_pending": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_body_font_sp": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "jd_title_small_sp": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "jd_label_sp": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "jd_day_accent": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_day_chip_bg": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_day_chip_bg_end": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_day_chip_fg": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        }
+      },
+      "required": [
+        "jd_surface",
+        "jd_on_surface",
+        "jd_status_color",
+        "jd_primary",
+        "jd_on_primary",
+        "jd_background",
+        "jd_on_background",
+        "jd_surface_variant",
+        "jd_on_surface_variant",
+        "jd_outline",
+        "jd_secondary",
+        "jd_on_secondary",
+        "jd_pending",
+        "jd_body_font_sp",
+        "jd_title_small_sp",
+        "jd_label_sp",
+        "jd_day_accent",
+        "jd_day_chip_bg",
+        "jd_day_chip_bg_end",
+        "jd_day_chip_fg"
+      ],
+      "additionalProperties": false,
+      "patternProperties": {
+        "^jd_local_[a-z0-9_]{1,48}$": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        }
+      },
+      "maxProperties": 52
+    },
+    "entryStyleV2": {
+      "type": "object",
+      "properties": {
+        "jd_surface": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_on_surface": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_status_color": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_primary": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_on_primary": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_background": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_on_background": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_surface_variant": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_on_surface_variant": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_outline": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_secondary": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_on_secondary": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_pending": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_body_font_sp": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "jd_title_small_sp": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "jd_label_sp": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "jd_entry_bubble_bg": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_entry_bubble_fg": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        },
+        "jd_entry_day_top_radius": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32
+        },
+        "jd_entry_day_bottom_radius": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32
+        }
+      },
+      "required": [
+        "jd_surface",
+        "jd_on_surface",
+        "jd_status_color",
+        "jd_primary",
+        "jd_on_primary",
+        "jd_background",
+        "jd_on_background",
+        "jd_surface_variant",
+        "jd_on_surface_variant",
+        "jd_outline",
+        "jd_secondary",
+        "jd_on_secondary",
+        "jd_pending",
+        "jd_body_font_sp",
+        "jd_title_small_sp",
+        "jd_label_sp",
+        "jd_entry_bubble_bg",
+        "jd_entry_bubble_fg",
+        "jd_entry_day_top_radius",
+        "jd_entry_day_bottom_radius"
+      ],
+      "additionalProperties": false,
+      "patternProperties": {
+        "^jd_local_[a-z0-9_]{1,48}$": {
+          "type": "string",
+          "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+        }
+      },
+      "maxProperties": 52
+    },
+    "themeLocalColorsV2": {
+      "type": "object",
+      "maxProperties": 32,
+      "patternProperties": {
+        "^jd_local_[a-z0-9_]{1,48}$": {
+          "type": "object",
+          "properties": {
+            "light": {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            "dark": {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            }
+          },
+          "required": [
+            "light",
+            "dark"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "dependentRequired": {
+        "jd_local_day_today_bg": [
+          "jd_local_day_today_fg"
+        ],
+        "jd_local_day_today_fg": [
+          "jd_local_day_today_bg"
+        ],
+        "jd_local_day_today_bg_end": [
+          "jd_local_day_today_bg",
+          "jd_local_day_today_fg"
+        ],
+        "jd_local_day_history_bg": [
+          "jd_local_day_history_fg"
+        ],
+        "jd_local_day_history_fg": [
+          "jd_local_day_history_bg"
+        ],
+        "jd_local_day_history_bg_end": [
+          "jd_local_day_history_bg",
+          "jd_local_day_history_fg"
+        ],
+        "jd_local_entry_pending_bg": [
+          "jd_local_entry_pending_fg"
+        ],
+        "jd_local_entry_pending_fg": [
+          "jd_local_entry_pending_bg"
+        ],
+        "jd_local_entry_synced_bg": [
+          "jd_local_entry_synced_fg"
+        ],
+        "jd_local_entry_synced_fg": [
+          "jd_local_entry_synced_bg"
+        ]
+      }
+    },
+    "topbarVisualV2": {
+      "type": "object",
+      "properties": {
+        "background": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "foreground": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "border_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "gradient_angle": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 360
+        },
+        "border_width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "radius": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32
+        },
+        "padding_horizontal": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24
+        },
+        "padding_vertical": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24
+        },
+        "shape": {
+          "enum": [
+            "rounded",
+            "cut"
+          ]
+        },
+        "border_edge": {
+          "enum": [
+            "all",
+            "top",
+            "bottom",
+            "none"
+          ]
+        },
+        "gradient": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 3,
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+              },
+              {
+                "type": "string",
+                "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+              }
+            ]
+          }
+        },
+        "title_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "action_background": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "action_foreground": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "action_border_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "scan_background": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "scan_foreground": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "scan_border_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "connected_background": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "connected_foreground": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "connected_border_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "push_background": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "push_foreground": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "push_border_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "calendar_background": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "calendar_foreground": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "calendar_border_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "manage_background": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "manage_foreground": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "manage_border_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "title_size": {
+          "type": "integer",
+          "minimum": 12,
+          "maximum": 24
+        },
+        "status_size": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 16
+        },
+        "icon_size": {
+          "type": "integer",
+          "minimum": 14,
+          "maximum": 26
+        },
+        "icon_stroke": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "action_border_width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "action_radius": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24
+        },
+        "leading_size": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 54
+        },
+        "title_end_size": {
+          "type": "integer",
+          "minimum": 12,
+          "maximum": 42
+        },
+        "scan_border_width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "connected_border_width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "push_border_width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "calendar_border_width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "manage_border_width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "scan_label": {
+          "type": "boolean"
+        },
+        "title_font": {
+          "enum": [
+            "sans-serif",
+            "serif",
+            "monospace"
+          ]
+        },
+        "scan_style": {
+          "enum": [
+            "icon-only",
+            "label"
+          ]
+        },
+        "layout": {
+          "enum": [
+            "single",
+            "stacked",
+            "split",
+            "title_subtitle"
+          ]
+        },
+        "action_shape": {
+          "enum": [
+            "rounded",
+            "cut"
+          ]
+        },
+        "leading_asset": {
+          "$ref": "#/$defs/nativeAssetVariantV2"
+        },
+        "title_end_asset": {
+          "$ref": "#/$defs/nativeAssetVariantV2"
+        },
+        "status_foreground": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "status_dot_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "status_connected_dot_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "feedVisualV2": {
+      "type": "object",
+      "properties": {
+        "background": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "foreground": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "border_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "gradient_angle": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 360
+        },
+        "border_width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "radius": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32
+        },
+        "padding_horizontal": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24
+        },
+        "padding_vertical": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24
+        },
+        "shape": {
+          "enum": [
+            "rounded",
+            "cut"
+          ]
+        },
+        "border_edge": {
+          "enum": [
+            "all",
+            "top",
+            "bottom",
+            "none"
+          ]
+        },
+        "gradient": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 3,
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+              },
+              {
+                "type": "string",
+                "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+              }
+            ]
+          }
+        },
+        "grid_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "grid_vertical_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "entry_rail_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "entry_grid_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "grid_spacing": {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 96
+        },
+        "entry_spacing": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16
+        },
+        "grid_vertical_offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "entry_rail_offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "entry_rail_anchor": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 40
+        },
+        "entry_grid_spacing": {
+          "type": "integer",
+          "minimum": 16,
+          "maximum": 64
+        },
+        "entry_grid_offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        },
+        "align_short_top": {
+          "type": "boolean"
+        },
+        "grid_axes": {
+          "enum": [
+            "x",
+            "y",
+            "both"
+          ]
+        },
+        "today_button_background": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "today_button_foreground": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "today_button_border_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "today_button_radius": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32
+        },
+        "today_button_border_width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "day_group_radius": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32
+        },
+        "today_button_align": {
+          "enum": [
+            "center",
+            "end"
+          ]
+        },
+        "group_content": {
+          "enum": [
+            "combine",
+            "separate"
+          ]
+        },
+        "entry_rail_end": {
+          "enum": [
+            "anchor",
+            "bottom"
+          ]
+        },
+        "entry_frame_border_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "entry_marker_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "entry_marker_pending_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "entry_marker_outline_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "entry_cut_top_right": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 12
+        },
+        "entry_cut_bottom_left": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 12
+        },
+        "day_cut_top_right": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 12
+        },
+        "entry_frame_inset_left": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24
+        },
+        "entry_frame_gap_bottom": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16
+        },
+        "entry_frame_border_width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "entry_marker_size": {
+          "type": "integer",
+          "minimum": 4,
+          "maximum": 12
+        },
+        "entry_marker_shape": {
+          "enum": [
+            "none",
+            "diamond"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "composerVisualV2": {
+      "type": "object",
+      "properties": {
+        "background": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "foreground": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "border_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "gradient_angle": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 360
+        },
+        "border_width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "radius": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32
+        },
+        "padding_horizontal": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24
+        },
+        "padding_vertical": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24
+        },
+        "shape": {
+          "enum": [
+            "rounded",
+            "cut"
+          ]
+        },
+        "border_edge": {
+          "enum": [
+            "all",
+            "top",
+            "bottom",
+            "none"
+          ]
+        },
+        "gradient": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 3,
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+              },
+              {
+                "type": "string",
+                "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+              }
+            ]
+          }
+        },
+        "input_background": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "input_foreground": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "input_border_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "button_background": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "button_foreground": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "button_disabled_background": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "button_disabled_foreground": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "button_border_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "button_disabled_border_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "input_radius": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32
+        },
+        "button_radius": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32
+        },
+        "button_width": {
+          "type": "integer",
+          "minimum": 48,
+          "maximum": 104
+        },
+        "gap": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16
+        },
+        "input_height": {
+          "type": "integer",
+          "minimum": 48,
+          "maximum": 72
+        },
+        "button_gradient_angle": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 360
+        },
+        "button_border_width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "button_disabled_border_width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "input_style": {
+          "enum": [
+            "underline",
+            "outline",
+            "filled"
+          ]
+        },
+        "button_style": {
+          "enum": [
+            "text",
+            "send"
+          ]
+        },
+        "leading_icon": {
+          "enum": [
+            "none",
+            "pen"
+          ]
+        },
+        "input_shape": {
+          "enum": [
+            "rounded",
+            "cut"
+          ]
+        },
+        "button_shape": {
+          "enum": [
+            "rounded",
+            "cut"
+          ]
+        },
+        "button_gradient": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 3,
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+              },
+              {
+                "type": "string",
+                "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+              }
+            ]
+          }
+        },
+        "button_icon_style": {
+          "enum": [
+            "outline",
+            "filled"
+          ]
+        },
+        "placeholder_variant": {
+          "enum": [
+            "default",
+            "today_note"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "weekVisualV2": {
+      "type": "object",
+      "properties": {
+        "background": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "foreground": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "border_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "gradient_angle": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 360
+        },
+        "border_width": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "radius": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32
+        },
+        "padding_horizontal": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24
+        },
+        "padding_vertical": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24
+        },
+        "shape": {
+          "enum": [
+            "rounded",
+            "cut"
+          ]
+        },
+        "border_edge": {
+          "enum": [
+            "all",
+            "top",
+            "bottom",
+            "none"
+          ]
+        },
+        "gradient": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 3,
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+              },
+              {
+                "type": "string",
+                "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+              }
+            ]
+          }
+        },
+        "selected_background": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "selected_foreground": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "indicator_color": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#(?:[0-9A-Fa-f]{6}|[Ff]{2}[0-9A-Fa-f]{6})$"
+            },
+            {
+              "type": "string",
+              "pattern": "^@\\{(?:jd_surface|jd_on_surface|jd_status_color|jd_primary|jd_on_primary|jd_background|jd_on_background|jd_surface_variant|jd_on_surface_variant|jd_outline|jd_secondary|jd_on_secondary|jd_pending|jd_local_[a-z0-9_]{1,48})\\}$"
+            }
+          ]
+        },
+        "cell_radius": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24
+        },
+        "month_size": {
+          "type": "integer",
+          "minimum": 12,
+          "maximum": 24
+        },
+        "weekday_size": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 16
+        },
+        "month_background_asset": {
+          "$ref": "#/$defs/nativeAssetVariantV2"
+        },
+        "month_area_height": {
+          "type": "integer",
+          "minimum": 48,
+          "maximum": 84
+        },
+        "month_alignment": {
+          "enum": [
+            "start",
+            "center"
+          ]
+        },
+        "show_swipe_hint": {
+          "type": "boolean"
+        },
+        "hint_size": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 16
+        },
+        "disabled_date_alpha": {
+          "type": "integer",
+          "minimum": 45,
+          "maximum": 100
+        },
+        "cell_height": {
+          "type": "integer",
+          "minimum": 48,
+          "maximum": 72
+        }
+      },
+      "additionalProperties": false
+    },
+    "homeVisualStyleV2": {
+      "type": "object",
+      "properties": {
+        "colors": {
+          "$ref": "#/$defs/themeLocalColorsV2"
+        },
+        "topbar": {
+          "$ref": "#/$defs/topbarVisualV2"
+        },
+        "feed": {
+          "$ref": "#/$defs/feedVisualV2"
+        },
+        "composer": {
+          "$ref": "#/$defs/composerVisualV2"
+        },
+        "week": {
+          "$ref": "#/$defs/weekVisualV2"
+        }
+      },
+      "additionalProperties": false
+    },
+    "entryCornersV2": {
+      "type": "object",
+      "properties": {
+        "top-left": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 32
+            },
+            {
+              "const": "@{jd_entry_day_top_radius}"
+            }
+          ]
+        },
+        "top-right": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 32
+            },
+            {
+              "const": "@{jd_entry_day_top_radius}"
+            }
+          ]
+        },
+        "bottom-left": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 32
+            },
+            {
+              "const": "@{jd_entry_day_bottom_radius}"
+            }
+          ]
+        },
+        "bottom-right": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 32
+            },
+            {
+              "const": "@{jd_entry_day_bottom_radius}"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "nativeAssetVariantV2": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^(?!.*\\.\\.)[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,75}\\.(?:png|webp)$"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "light": {
+              "type": "string",
+              "pattern": "^(?!.*\\.\\.)[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,75}\\.(?:png|webp)$"
+            },
+            "dark": {
+              "type": "string",
+              "pattern": "^(?!.*\\.\\.)[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,75}\\.(?:png|webp)$"
+            }
+          },
+          "required": [
+            "light",
+            "dark"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "description": "Home contract v1: original definitions remain for renderer 1; *V2 definitions cover capability layout.visual.v2. Projection schemas describe typed read-only host outputs, not arbitrary template access. homeVisualStyleV2 describes jd_style only; actual Android validation also checks image safety, pair/gradient contrast, node/visibility/action scopes and rendering health."
+}

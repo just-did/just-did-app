@@ -1,14 +1,21 @@
 package com.zhouyp.justdid.ui.migration
 
-import android.app.Activity
 import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import com.zhouyp.justdid.ui.settings.ManagementHeader
+import com.zhouyp.justdid.ui.settings.ManagementCard
+import com.zhouyp.justdid.ui.settings.managementDividerColor
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CardDefaults
@@ -46,8 +53,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import com.zhouyp.justdid.ui.theme.justDidTokens
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -68,7 +76,8 @@ private data class ScanTarget(val role: MigrationRole, val exportId: String? = n
 fun MigrationScreen(onBack: () -> Unit, viewModel: MigrationViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsState()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
+    val locale = LocalConfiguration.current.locales[0] ?: Locale.ROOT
     // Persist only scanner intent across rotation, never the scanned QR or token.
     var pendingRole by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingExportId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -129,27 +138,18 @@ fun MigrationScreen(onBack: () -> Unit, viewModel: MigrationViewModel = hiltView
     val canScan = !state.working && target == null
     val hasReadyPackage = state.packages.any { it.ready }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().background(colors.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    Column(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing)){
+        ManagementHeader("数据迁移",onBack,Modifier.padding(horizontal=6.dp))
+        LazyColumn(
+            modifier=Modifier.weight(1f).fillMaxWidth(),
+            contentPadding=PaddingValues(start=16.dp,end=16.dp,top=8.dp,bottom=24.dp),
+            verticalArrangement=Arrangement.spacedBy(12.dp)
+        ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                    Text("数据迁移", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                }
-                Surface(
-                    color = colors.primaryContainer,
-                    contentColor = colors.onPrimaryContainer,
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                MigrationSequence()
+                ManagementCard {
+                    Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
                         Text("旧电脑 → 手机 → 新电脑", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text("手机只负责转交数据包，不会改动手机日记。合并前，可以在新电脑上先预览。", style = MaterialTheme.typography.bodyMedium)
                     }
@@ -162,7 +162,7 @@ fun MigrationScreen(onBack: () -> Unit, viewModel: MigrationViewModel = hiltView
                 Surface(
                     color = if (isError) colors.errorContainer else colors.secondaryContainer,
                     contentColor = if (isError) colors.onErrorContainer else colors.onSecondaryContainer,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -187,7 +187,7 @@ fun MigrationScreen(onBack: () -> Unit, viewModel: MigrationViewModel = hiltView
             }
         }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ManagementCard {
                 MigrationStep("1", "旧电脑导出",
                     "在旧电脑打开「导出迁移」，手机扫描导出码。中断后可再扫码继续。")
                 Button(
@@ -198,8 +198,7 @@ fun MigrationScreen(onBack: () -> Unit, viewModel: MigrationViewModel = hiltView
             }
         }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                HorizontalDivider(color = colors.outlineVariant)
+            ManagementCard {
                 MigrationStep("2", "新电脑接收",
                     "在下方选择已校验的包，扫描新电脑的接收码。发送后回到新电脑，预览并确认合并。")
                 MigrationStep("3", "扫描完成回执",
@@ -216,18 +215,19 @@ fun MigrationScreen(onBack: () -> Unit, viewModel: MigrationViewModel = hiltView
         items(state.packages, key = { it.manifest.exportId }) { entry ->
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant)
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = colors.surface),
+                border = BorderStroke(1.dp,managementDividerColor())
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(formatSnapshot(entry.manifest.snapshotAt), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    val size = String.format(Locale.getDefault(), "%.1f", entry.manifest.archiveBytes / 1048576.0)
+                    val size = String.format(locale, "%.1f", entry.manifest.archiveBytes / 1048576.0)
                     Text("$size MiB，共 ${entry.manifest.parts.size} 卷", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     Text(when {
                         !entry.ready -> "未读完，重新扫描旧电脑导出码继续读取"
                         entry.exportAcknowledged -> "完整性校验通过，旧电脑已确认"
                         else -> "完整性校验通过，旧电脑未确认收到回执"
-                    }, style = MaterialTheme.typography.bodyMedium)
+                    }, style = MaterialTheme.typography.bodyMedium, color = when { !entry.ready -> justDidTokens().pendingForeground; entry.exportAcknowledged -> justDidTokens().successForeground; else -> justDidTokens().warningForeground })
                     entry.attempt?.second?.let { phase ->
                         Text(describePhase(phase), style = MaterialTheme.typography.bodySmall, color = colors.primary)
                     }
@@ -248,6 +248,7 @@ fun MigrationScreen(onBack: () -> Unit, viewModel: MigrationViewModel = hiltView
                     }
                 }
             }
+        }
         }
     }
 
@@ -275,6 +276,34 @@ fun MigrationScreen(onBack: () -> Unit, viewModel: MigrationViewModel = hiltView
             }) { Text("删除") } },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("保留") } }
         )
+    }
+}
+
+/** A neutral real workflow sequence, not a fabricated progress status.
+ * Multiple packages can be at different phases; actual package states remain below. */
+@Composable
+private fun MigrationSequence(){
+    val colors=MaterialTheme.colorScheme
+    val titles=listOf("旧电脑导出","新电脑接收","完成回执")
+    Column(Modifier.fillMaxWidth().padding(vertical=6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            titles.forEachIndexed{i,_->
+                Box(Modifier.weight(1f),contentAlignment=Alignment.Center){
+                    Surface(Modifier.size(30.dp),shape=CircleShape,color=colors.surface,
+                        border=BorderStroke(1.dp,colors.outlineVariant)){
+                        Box(contentAlignment=Alignment.Center){Text((i+1).toString(),color=colors.primary,fontWeight=FontWeight.SemiBold)}
+                    }
+                }
+                if(i<titles.lastIndex) Box(Modifier.weight(.45f).height(1.dp).background(colors.outlineVariant))
+            }
+        }
+        Row(Modifier.fillMaxWidth()){
+            titles.forEachIndexed{i,title->
+                Text(title,Modifier.weight(1f),color=colors.onSurfaceVariant,style=MaterialTheme.typography.labelMedium,
+                    textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                if(i<titles.lastIndex)Box(Modifier.weight(.45f))
+            }
+        }
     }
 }
 

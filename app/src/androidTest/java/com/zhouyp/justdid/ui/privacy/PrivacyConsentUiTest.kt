@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.zhouyp.justdid.ui.theme.JustDidTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -28,7 +29,7 @@ class PrivacyConsentUiTest {
         }
 
         composeRule.onNodeWithText("欢迎使用 JustDid").assertIsDisplayed()
-        composeRule.onNodeWithText("《隐私政策》").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("《隐私政策》").performScrollTo().assertIsDisplayed().performClick()
         assertEquals("policy", action)
         composeRule.onNodeWithText("不同意并退出").assertIsDisplayed().performClick()
         assertEquals("decline", action)

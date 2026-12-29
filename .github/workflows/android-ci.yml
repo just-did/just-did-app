@@ -1,0 +1,126 @@
+name: Android CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: ['feature/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  verify:
+    name: Android build and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      ORG_GRADLE_PROJECT_jdUseOfficialRepositories: 'true'
+    steps:
+      # 默认检出事件提交：PR 检查合并结果，分支 push 检查该提交。
+      - name: 检出待验证代码
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 准备 JDK 21、Android SDK 与官方 Gradle
+        run: |
+          test -x "$JAVA_HOME_21_X64/bin/java"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$sdk" --list > "$RUNNER_TEMP/sdk-packages"
+          platform=android-37
+          if grep -Eq '^[[:space:]]*platforms;android-37\.0[[:space:]]' "$RUNNER_TEMP/sdk-packages"; then
+            platform=android-37.0
+          fi
+          "$sdk" --install "platforms;$platform" 'build-tools;36.0.0'
+          test -s "$ANDROID_HOME/platforms/$platform/android.jar"
+
+          # 只在临时 runner 使用 Gradle 官方地址和固定发行包 SHA。
+          wrapper=gradle/wrapper/gradle-wrapper.properties
+          grep -q '^distributionUrl=.*/gradle-9\.3\.1-bin\.zip$' "$wrapper"
+          sed -i -e '/^distributionUrl=/d' -e '/^distributionSha256Sum=/d' "$wrapper"
+          echo 'distributionUrl=https://services.gradle.org/distributions/gradle-9.3.1-bin.zip' >> "$wrapper"
+          echo 'distributionSha256Sum=b266d5ff6b90eada6dc3b20cb090e3731302e553a27c5d3e4df1f0d76beaff06' >> "$wrapper"
+
+      - name: JVM 单测、Lint 与 APK 编译
+        run: |
+          # 此工作流只能产生未签名的 Release。测试 APK 单独编译，
+          # 不在无专用隔离设备的 runner 上执行 connectedAndroidTest。
+          test ! -e app/keystore.properties
+          bash ./gradlew --no-daemon --console=plain --continue \
+            :app:testDebugUnitTest :app:lintDebug \
+            :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
+
+      - name: 核验 APK 包名、版本与主题信任隔离
+        run: |
+          debug=app/build/outputs/apk/debug/app-debug.apk
+          release=app/build/outputs/apk/release/app-release-unsigned.apk
+          instrumentation=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          for apk in "$debug" "$release" "$instrumentation"; do
+            test -s "$apk"
+            unzip -tq "$apk"
+          done
+          test ! -e app/build/outputs/apk/release/app-release.apk
+          apksigner verify "$debug"
+          apksigner verify "$instrumentation"
+          if apksigner verify "$release"; then
+            echo "::error::分支/PR CI 的 Release 不应被签名"
+            exit 1
+          fi
+
+          debug_badging=$(aapt dump badging "$debug")
+          release_badging=$(aapt dump badging "$release")
+          test_badging=$(aapt dump badging "$instrumentation")
+          grep -Fq "package: name='com.zhouyp.justdid.debug'" <<< "$debug_badging"
+          grep -Fq "package: name='com.zhouyp.justdid'" <<< "$release_badging"
+          grep -Fq "package: name='com.zhouyp.justdid.debug.test'" <<< "$test_badging"
+          grep -Fq "application-debuggable" <<< "$debug_badging"
+          if grep -Fq "application-debuggable" <<< "$release_badging"; then
+            echo "::error::正式构建不得标记为可调试"
+            exit 1
+          fi
+          code=$(sed -nE 's/^val baseVersionCode = ([0-9]+)$/\1/p' app/build.gradle.kts)
+          version=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)"$/\1/p' app/build.gradle.kts)
+          [[ "$code" =~ ^[1-9][0-9]*$ && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -Fq "versionCode='$code' versionName='$version'" <<< "$debug_badging"
+          grep -Fq "versionCode='$code' versionName='$version'" <<< "$release_badging"
+
+          unzip -Z1 "$debug" > "$RUNNER_TEMP/debug-apk-files"
+          unzip -Z1 "$release" > "$RUNNER_TEMP/release-apk-files"
+          grep -Fxq 'assets/theme-trust/official-1.der' "$RUNNER_TEMP/debug-apk-files"
+          grep -Fxq 'assets/theme-trust/test-1.der' "$RUNNER_TEMP/debug-apk-files"
+          grep -Fxq 'assets/theme-trust/official-1.der' "$RUNNER_TEMP/release-apk-files"
+          if grep -Fxq 'assets/theme-trust/test-1.der' "$RUNNER_TEMP/release-apk-files"; then
+            echo "::error::Release 不得携带测试信任公钥"
+            exit 1
+          fi
+          {
+            echo "验证提交：$(git rev-parse HEAD)"
+            echo "版本：$version（$code）"
+            echo "Debug、未签名 Release、AndroidTest APK 构建完成。"
+            sha256sum "$debug" "$release" "$instrumentation"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 保存单测及 Lint 报告
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-ci-reports-${{ github.run_attempt }}
+          if-no-files-found: warn
+          retention-days: 7
+          path: |
+            app/build/test-results/testDebugUnitTest/*.xml
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/reports/lint-results-debug.*

@@ -15,6 +15,8 @@ val keystoreProperties = Properties().apply {
     }
 }
 
+val baseVersionCode = 8
+
 android {
     namespace = "com.zhouyp.justdid"
     compileSdk = 37
@@ -23,8 +25,8 @@ android {
         applicationId = "com.zhouyp.justdid"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.2.3"
+        versionCode = baseVersionCode
+        versionName = "1.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -42,7 +44,12 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"
+            // Explicit isolated visual-regression package; never touches the installed .debug app.
+            val visualFixture = providers.gradleProperty("jdThemeVisualFixture").orNull
+            require(visualFixture == null || visualFixture == "true" || visualFixture == "false") {
+                "jdThemeVisualFixture must be true or false"
+            }
+            applicationIdSuffix = if (visualFixture == "true") ".visual" else ".debug"
         }
         release {
             isMinifyEnabled = false
@@ -57,14 +64,35 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures {
         compose = true
     }
 }
 
+// Only the locally installed debug upgrade fixture may override the version code.
+// No property means the unchanged app version; release variants never read this override.
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        val raw = providers.gradleProperty("jdThemeUpgradeFixture").orNull
+        if (raw != null) {
+            require(raw.matches(Regex("[1-9][0-9]*"))) {
+                "jdThemeUpgradeFixture must be a positive decimal integer"
+            }
+            val fixtureCode = requireNotNull(raw.toIntOrNull()) {
+                "jdThemeUpgradeFixture is outside Int range"
+            }
+            require(fixtureCode in (baseVersionCode + 1)..2_100_000_000) {
+                "jdThemeUpgradeFixture must exceed the base versionCode"
+            }
+            variant.outputs.forEach { output ->
+                output.versionCode.set(fixtureCode)
+            }
+        }
+    }
+}
 dependencies {
     // AndroidX Core
     implementation(libs.androidx.core.ktx)
@@ -74,6 +102,15 @@ dependencies {
     // Compose
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
+    implementation(libs.divkit.compose) {
+        // Downloaded themes are local-only. Keep the app's direct OkHttp for diary sync.
+        exclude(group = "io.coil-kt.coil3", module = "coil-network-okhttp")
+        exclude(group = "io.coil-kt.coil3", module = "coil-network-okhttp-android")
+        exclude(group = "io.coil-kt.coil3", module = "coil-network-core")
+        exclude(group = "io.coil-kt.coil3", module = "coil-network-core-android")
+    }
+    // Coil core only, for the host local-only image interceptor.
+    implementation(libs.coil.core)
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)

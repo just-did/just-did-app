@@ -1,0 +1,38 @@
+{
+  "card": {
+    "log_id": "v1_day",
+    "states": [
+      {
+        "state_id": 0,
+        "div": {
+          "type": "text",
+          "text": "@{jd_day_title}",
+          "text_color": "@{jd_primary}",
+          "font_size": "@{jd_title_small_sp}",
+          "font_size_unit": "sp",
+          "font_weight": "bold",
+          "width": {
+            "type": "match_parent"
+          },
+          "height": {
+            "type": "wrap_content"
+          },
+          "paddings": {
+            "left": 14,
+            "right": 14,
+            "top": 12,
+            "bottom": 8
+          },
+          "actions": [
+            {
+              "log_id": "open_day",
+              "typed": {
+                "type": "custom"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -12,6 +12,7 @@
 # --- Android Studio / IntelliJ ---
 *.iml
 .idea/
+.vscode/
 *.iws
 *.ipr
 
@@ -34,8 +35,21 @@ dist/
 
 # --- Local configuration ---
 local.properties
+*.local.properties
 *.env
 *.env.local
+.env.*
+*.env.*
+# Public environment templates may be versioned; keep only placeholders in them.
+!.env.example
+!.env.sample
+!.env.template
+!*.env.example
+!*.env.sample
+!*.env.template
+secrets.properties
+credentials.properties
+key.properties
 
 # --- 签名密钥（勿提交） ---
 keystore/
@@ -56,3 +70,41 @@ doc/*
 
 # --- 代码审查报告 ---
 review-report/
+
+# Local theme verification outputs and signing material (public .der anchors remain tracked)
+/docs/evidence/
+__pycache__/
+*.py[cod]
+*.jdtheme
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+
+
+# --- Local logs, temporary files and databases ---
+*.log
+*.log.*
+*.tmp
+*.bak
+*.orig
+*.rej
+# SQLite/device data is not source. Review any deliberate fixture before adding it.
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+/app/captures/
+/test-output/
+/app/test-output/
+/test-results/

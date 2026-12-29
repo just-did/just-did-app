@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -70,7 +69,7 @@ internal fun ReportDatePickerDialog(
     val colors = MaterialTheme.colorScheme
 
     Dialog(onDismissRequest = onDismissRequest) {
-        Surface(shape = RoundedCornerShape(18.dp), color = colors.surfaceContainerLow) {
+        Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerLow) {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)
                     .semantics { paneTitle = "跳转到日报" }
@@ -150,7 +149,7 @@ internal fun ReportDatePickerDialog(
                                                 Modifier.weight(1f).fillMaxHeight()
                                                     .testTag("report-date-$date")
                                                     .semantics { contentDescription = "${date.monthValue}月${date.dayOfMonth}日，${if (enabled) "有日报" else "无日报"}" }
-                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .clip(MaterialTheme.shapes.small)
                                                     .clickable(enabled = enabled, role = Role.Button) { onSelect(date) },
                                                 contentAlignment = Alignment.Center
                                             ) {
@@ -158,7 +157,7 @@ internal fun ReportDatePickerDialog(
                                                     Box(
                                                         Modifier.size(32.dp).background(
                                                             color = if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
-                                                            shape = RoundedCornerShape(8.dp)
+                                                            shape = MaterialTheme.shapes.small
                                                         )
                                                     )
                                                 }
