@@ -10,6 +10,8 @@ import com.zhouyp.justdid.domain.model.RecordSource
 import com.zhouyp.justdid.domain.repository.HomeRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
@@ -29,6 +31,7 @@ class HomeRepositoryImpl @Inject constructor(
         get() = File(context.filesDir, "staging")
 
     private val stagingFileNamePattern = Regex("^staging-(\\d{8})\\.txt$")
+    private val timeLinePattern = Regex("^\\d{2}:\\d{2}$")
 
     private fun stagingFileFor(date: LocalDate): File {
         val dateStr = date.format(DateTimeFormatter.ofPattern("yyyyMMdd"))
@@ -103,18 +106,23 @@ class HomeRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun parseGroups(file: File, source: RecordSource): List<RecordGroup> {
+    private suspend fun parseGroups(file: File, source: RecordSource): List<RecordGroup> {
         if (!file.exists()) return emptyList()
 
         val groups = mutableListOf<RecordGroup>()
         var currentTime: String? = null
         var currentContents = mutableListOf<String>()
 
+        // Keep the real local-file parse cooperatively cancellable during history reads.
+        val coroutineContext = currentCoroutineContext()
+        coroutineContext.ensureActive()
         file.bufferedReader().use { reader ->
             var line: String? = reader.readLine()
+            var lineCount = 0
             while (line != null) {
+                if ((lineCount++ and 63) == 0) coroutineContext.ensureActive()
                 when {
-                    line.matches(Regex("^\\d{2}:\\d{2}$")) -> {
+                    line.matches(timeLinePattern) -> {
                         flushGroup(currentTime, currentContents, groups, source)
                         currentTime = line
                         currentContents = mutableListOf()
@@ -127,6 +135,7 @@ class HomeRepositoryImpl @Inject constructor(
                 }
                 line = reader.readLine()
             }
+            coroutineContext.ensureActive()
             flushGroup(currentTime, currentContents, groups, source)
         }
 
@@ -140,7 +149,7 @@ class HomeRepositoryImpl @Inject constructor(
         while (lastTime == null) {
             val lines = fileStorageManager.readLastNLines(stagingFileForToday, chunkSize)
             for (line in lines.reversed()) {
-                if (line.matches(Regex("^\\d{2}:\\d{2}$"))) {
+                if (line.matches(timeLinePattern)) {
                     lastTime = line
                     break
                 }

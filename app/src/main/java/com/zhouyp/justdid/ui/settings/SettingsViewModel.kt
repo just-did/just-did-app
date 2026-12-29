@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
@@ -26,8 +27,8 @@ import javax.inject.Inject
 enum class CalendarMode { CLEAR, FETCH }
 
 data class SettingsUiState(
-    val isConnected: Boolean = true,
-    val mode: CalendarMode = CalendarMode.CLEAR,
+    val isConnected: Boolean = false,
+    val mode: CalendarMode = CalendarMode.FETCH,
     val selectedDates: Set<LocalDate> = emptySet(),
     val currentMonth: YearMonth = YearMonth.now(),
     val cacheUsedBytes: Long = 0L,
@@ -51,7 +52,7 @@ class SettingsViewModel @Inject constructor(
     private val privacyConsentRepository: PrivacyConsentRepository
 ) : ViewModel(), DefaultLifecycleObserver {
 
-    private val _uiState = MutableStateFlow(SettingsUiState())
+    private val _uiState = MutableStateFlow(SettingsUiState(isConnected = connectionRepository.isConnected.value))
     val uiState: StateFlow<SettingsUiState> = _uiState
 
     private val _settingsUiEvents = MutableSharedFlow<SettingsUiEvent>()
@@ -60,18 +61,17 @@ class SettingsViewModel @Inject constructor(
     init {
         viewModelScope.launch(Dispatchers.IO) {
             connectionRepository.isConnected.collect { connected ->
-                _uiState.value = _uiState.value.copy(isConnected = connected)
+                _uiState.update { it.copy(isConnected = connected) }
             }
         }
         viewModelScope.launch(Dispatchers.IO) {
             dailyReportRepository.cacheUsage.collect { usage ->
-                _uiState.value = _uiState.value.copy(cacheUsedBytes = usage)
+                _uiState.update { it.copy(cacheUsedBytes = usage) }
             }
         }
         viewModelScope.launch(Dispatchers.IO) {
-            _uiState.value = _uiState.value.copy(
-                cacheTotalBytes = configRepository.getConfig().cacheTotalBytes
-            )
+            val total = configRepository.getConfig().cacheTotalBytes
+            _uiState.update { it.copy(cacheTotalBytes = total) }
         }
     }
 
@@ -88,7 +88,7 @@ class SettingsViewModel @Inject constructor(
     private fun loadReportStatus() {
         viewModelScope.launch(Dispatchers.IO) {
             val status = dailyReportRepository.getReportStatus()
-            _uiState.value = _uiState.value.copy(reportStatus = status)
+            _uiState.update { it.copy(reportStatus = status) }
         }
     }
 
@@ -99,27 +99,31 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun toggleMode(mode: CalendarMode) {
-        _uiState.value = _uiState.value.copy(mode = mode)
+        _uiState.update { it.copy(mode = mode) }
     }
 
     fun selectDate(date: LocalDate) {
-        val current = _uiState.value.selectedDates
-        val updated = if (date in current) {
-            current - date
-        } else {
-            current + date
+        _uiState.update { state ->
+            val current = state.selectedDates
+            val updated = if (date in current) current - date else current + date
+            state.copy(selectedDates = updated)
         }
-        _uiState.value = _uiState.value.copy(selectedDates = updated)
     }
 
     fun navigateMonth(direction: Int) {
-        _uiState.value = _uiState.value.copy(
-            currentMonth = _uiState.value.currentMonth.plusMonths(direction.toLong())
-        )
+        _uiState.update { it.copy(currentMonth = it.currentMonth.plusMonths(direction.toLong())) }
+    }
+
+    fun goToCurrentMonth() {
+        _uiState.update { it.copy(currentMonth = YearMonth.now()) }
+    }
+
+    fun clearSelection() {
+        _uiState.update { it.copy(selectedDates = emptySet()) }
     }
 
     fun toggleDropdownMenu(show: Boolean) {
-        _uiState.value = _uiState.value.copy(showDropdownMenu = show)
+        _uiState.update { it.copy(showDropdownMenu = show) }
     }
 
     fun withdrawPrivacyConsent() {
@@ -139,7 +143,7 @@ class SettingsViewModel @Inject constructor(
             return
         }
 
-        _uiState.value = _uiState.value.copy(isFetching = true)
+        _uiState.update { it.copy(isFetching = true) }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 when (val indexResult = dailyReportRepository.fetchIndex(dates)) {
@@ -147,7 +151,7 @@ class SettingsViewModel @Inject constructor(
                         when (val fetchResult = dailyReportRepository.fetch(indexResult.existingDates)) {
                             FetchResult.Success -> {
                                 _settingsUiEvents.emit(SettingsUiEvent.Toast("拉取成功"))
-                                _uiState.value = _uiState.value.copy(selectedDates = emptySet())
+                                _uiState.update { it.copy(selectedDates = emptySet()) }
                                 loadReportStatus()
                             }
                             FetchResult.NotFound ->
@@ -162,7 +166,7 @@ class SettingsViewModel @Inject constructor(
                         _settingsUiEvents.emit(SettingsUiEvent.Toast(indexResult.message))
                 }
             } finally {
-                _uiState.value = _uiState.value.copy(isFetching = false)
+                _uiState.update { it.copy(isFetching = false) }
             }
         }
     }
@@ -177,50 +181,51 @@ class SettingsViewModel @Inject constructor(
             return
         }
 
-        _uiState.value = _uiState.value.copy(isClearing = true)
+        _uiState.update { it.copy(isClearing = true) }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 dailyReportRepository.clear(dates)
                 _settingsUiEvents.emit(SettingsUiEvent.Toast("清理成功"))
-                _uiState.value = _uiState.value.copy(selectedDates = emptySet())
+                _uiState.update { it.copy(selectedDates = emptySet()) }
                 loadReportStatus()
             } finally {
-                _uiState.value = _uiState.value.copy(isClearing = false)
+                _uiState.update { it.copy(isClearing = false) }
             }
         }
     }
 
     fun clearBefore(cutoff: LocalDate) {
         if (_uiState.value.isClearing) return
-        _uiState.value = _uiState.value.copy(isClearing = true)
+        _uiState.update { it.copy(isClearing = true) }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 dailyReportRepository.clearBefore(cutoff)
                 _settingsUiEvents.emit(SettingsUiEvent.Toast("清理成功"))
                 loadReportStatus()
             } finally {
-                _uiState.value = _uiState.value.copy(isClearing = false)
+                _uiState.update { it.copy(isClearing = false) }
             }
         }
     }
 
     fun toggleSelectAllInMonth() {
-        val current = _uiState.value
-        val month = current.currentMonth
-        val today = LocalDate.now()
-        val allDatesInMonth = (1..month.lengthOfMonth())
-            .map { month.atDay(it) }
-            .filter { !it.isAfter(today) }
-            .toSet()
-        val selectedInMonth = current.selectedDates intersect allDatesInMonth
+        _uiState.update { current ->
+            val month = current.currentMonth
+            val today = LocalDate.now()
+            val allDatesInMonth = (1..month.lengthOfMonth())
+                .map { month.atDay(it) }
+                .filter { !it.isAfter(today) }
+                .toSet()
+            val selectedInMonth = current.selectedDates intersect allDatesInMonth
 
-        val updated = if (selectedInMonth.size == allDatesInMonth.size) {
-            // 全选状态 → 取消全部
-            current.selectedDates - allDatesInMonth
-        } else {
-            // 未选或部分选 → 全选
-            current.selectedDates + allDatesInMonth
+            val updated = if (selectedInMonth.size == allDatesInMonth.size) {
+                // 全选状态 → 取消全部
+                current.selectedDates - allDatesInMonth
+            } else {
+                // 未选或部分选 → 全选
+                current.selectedDates + allDatesInMonth
+            }
+            current.copy(selectedDates = updated)
         }
-        _uiState.value = current.copy(selectedDates = updated)
     }
 }

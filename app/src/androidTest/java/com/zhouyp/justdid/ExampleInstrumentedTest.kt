@@ -17,8 +17,11 @@ import org.junit.Assert.*
 class ExampleInstrumentedTest {
     @Test
     fun useAppContext() {
-        // Context of the app under test.
-        val appContext = InstrumentationRegistry.getInstrumentation().targetContext
-        assertEquals("com.zhouyp.justdid", appContext.packageName)
+        // Instrumentation must target one of the isolated, debuggable app variants.
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val appContext = instrumentation.targetContext
+        assertTrue(appContext.packageName in setOf("com.zhouyp.justdid.debug", "com.zhouyp.justdid.visual"))
+        assertEquals("${appContext.packageName}.test", instrumentation.context.packageName)
+        assertTrue(appContext.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
     }
 }

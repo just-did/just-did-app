@@ -5,9 +5,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 
-private val LightJournal = lightColorScheme(
+internal val LightJournal = lightColorScheme(
     primary = Color(0xFF24558F),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFDDEAFF),
@@ -33,7 +34,7 @@ private val LightJournal = lightColorScheme(
     surfaceContainerHigh = Color(0xFFE0E9F4)
 )
 
-private val DarkJournal = darkColorScheme(
+internal val DarkJournal = darkColorScheme(
     primary = Color(0xFFAFCFFF),
     onPrimary = Color(0xFF13365B),
     primaryContainer = Color(0xFF213E60),
@@ -64,9 +65,8 @@ fun JustDidTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    MaterialTheme(
-        colorScheme = if (darkTheme) DarkJournal else LightJournal,
-        typography = Typography,
-        content = content
-    )
+    val colors=if(darkTheme) DarkJournal else LightJournal
+    MaterialTheme(colorScheme=colors,typography=Typography) {
+        CompositionLocalProvider(LocalJustDidTokens provides resolveJustDidTokens(colors),content=content)
+    }
 }

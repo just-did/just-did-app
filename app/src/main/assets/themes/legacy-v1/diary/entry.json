@@ -1,0 +1,84 @@
+{
+  "card": {
+    "log_id": "v1_entry",
+    "states": [
+      {
+        "state_id": 0,
+        "div": {
+          "type": "container",
+          "orientation": "vertical",
+          "width": {
+            "type": "match_parent"
+          },
+          "height": {
+            "type": "wrap_content"
+          },
+          "background": [
+            {
+              "type": "solid",
+              "color": "@{jd_surface}"
+            }
+          ],
+          "border": {
+            "corner_radius": 10
+          },
+          "paddings": {
+            "left": 12,
+            "right": 12,
+            "top": 8,
+            "bottom": 8
+          },
+          "margins": {
+            "left": 12,
+            "right": 12,
+            "bottom": 6
+          },
+          "items": [
+            {
+              "type": "text",
+              "text": "@{jd_entry_time}",
+              "text_color": "@{jd_primary}",
+              "font_size": "@{jd_label_sp}",
+              "font_size_unit": "sp",
+              "font_weight": "bold",
+              "width": {
+                "type": "match_parent"
+              },
+              "height": {
+                "type": "wrap_content"
+              }
+            },
+            {
+              "type": "text",
+              "text": "@{jd_entry_text}",
+              "text_color": "@{jd_on_surface}",
+              "font_size": "@{jd_body_font_sp}",
+              "font_size_unit": "sp",
+              "font_weight": "regular",
+              "width": {
+                "type": "match_parent"
+              },
+              "height": {
+                "type": "wrap_content"
+              }
+            },
+            {
+              "type": "text",
+              "text": "@{jd_entry_status}",
+              "text_color": "@{jd_status_color}",
+              "font_size": "@{jd_label_sp}",
+              "font_size_unit": "sp",
+              "font_weight": "regular",
+              "width": {
+                "type": "match_parent"
+              },
+              "height": {
+                "type": "wrap_content"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

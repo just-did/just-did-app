@@ -37,8 +37,8 @@ fun PieChartView(
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val usedColor = Color(0xFF008CFF)
-    val freeColor = Color(0xFFE0E0E0)
+    val usedColor = MaterialTheme.colorScheme.primary
+    val freeColor = MaterialTheme.colorScheme.surfaceVariant
     val usedPercent = if (totalBytes <= 0) {
         0f
     } else {

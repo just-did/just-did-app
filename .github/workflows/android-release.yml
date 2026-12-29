@@ -48,7 +48,7 @@ jobs:
           sed -i -e '/^distributionUrl=/d' -e '/^distributionSha256Sum=/d' "$wrapper"
           echo 'distributionUrl=https://services.gradle.org/distributions/gradle-9.3.1-bin.zip' >> "$wrapper"
           echo 'distributionSha256Sum=b266d5ff6b90eada6dc3b20cb090e3731302e553a27c5d3e4df1f0d76beaff06' >> "$wrapper"
-          sed -i '/maven("https:\/\/maven\.aliyun\.com\/repository\//d' settings.gradle.kts
+          echo "ORG_GRADLE_PROJECT_jdUseOfficialRepositories=true" >> "$GITHUB_ENV"
 
       - name: 执行 JVM 单测并构建 APK
         run: |
