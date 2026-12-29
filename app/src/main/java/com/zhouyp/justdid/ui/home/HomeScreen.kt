@@ -34,8 +34,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.imePadding
@@ -250,10 +248,14 @@ fun HomeScreen(
             }.first{it}
         } != null
         repeat(3){attempt->
-            val index=currentRows.value.indexOfFirst{it.key==key}
+            // A single-date feed should open at its visual top (the last
+            // index in this reverse-layout list), not in the middle of a day.
+            val index=if(singleDateMode) currentRows.value.indexOfFirst {
+                it is DisplayRow.DayHeader && it.date==date
+            } else currentRows.value.indexOfFirst{it.key==key}
             if(index<0)return false
             val extent=listState.layoutInfo.viewportEndOffset-listState.layoutInfo.viewportStartOffset
-            val offset=if(attempt==0) -(extent.coerceAtLeast(0)/3) else 0
+            val offset=if(!singleDateMode&&attempt==0) -(extent.coerceAtLeast(0)/3) else 0
             if(attempt==1) listState.requestScrollToItem(index,offset)
             else listState.scrollToItem(index,scrollOffset=offset)
             if(visible())return true
@@ -355,12 +357,12 @@ fun HomeScreen(
         viewModel.finishReportJump(jump.token)
     }
 
-    LaunchedEffect(listState.interactionSource) {
+    LaunchedEffect(listState.interactionSource, singleDateMode) {
         listState.interactionSource.interactions.collect { interaction ->
             when (interaction) {
                 is DragInteraction.Start -> {
                     holdSelectedOpening=false
-                    if (currentState.value.pendingReportJump != null) viewModel.cancelReportJump()
+                    if (!singleDateMode && currentState.value.pendingReportJump != null) viewModel.cancelReportJump()
                 }
                 else -> Unit
             }
@@ -552,9 +554,37 @@ fun HomeScreen(
 
       }
     }
+    val activeThemeKey = LocalThemeSession.current?.prepared?.snapshot?.key
     val feed: @Composable (Modifier, HomeRowRenderer?, Boolean) -> Unit = { modifier, rowRenderer, _ ->
         // Keep the original reverse-layout and row keys so scroll/prefetch anchoring is unchanged.
         val f = visualStyle?.feed
+        var swipeFeedback by remember(singleDateMode,activeDate,activeThemeKey) {
+            mutableStateOf<WeekReportSwipeDirection?>(null)
+        }
+        val weekSwipe = if(singleDateMode) Modifier.testTag("week-report-feed").weekReportBoundarySwipe(
+            listState=listState,
+            gestureKey=Triple(activeDate,availableDates,activeThemeKey),
+            ready={
+                val state=currentState.value
+                state.pendingReportJump==null && !state.historyRefreshing &&
+                    state.historyLoads[activeDate]!=HistoryLoadStatus.LOADING &&
+                    !restoreHistoryPending && !todayAutoScrolling && alignedIndexMode==indexMode &&
+                    (state.anchorDate?:today)==activeDate
+            },
+            onFeedback={swipeFeedback=it},
+            onSwitch={direction->
+                val state=currentState.value
+                val selected=state.anchorDate?:today
+                val target=adjacentWeekReportDate(selected,direction,
+                    selectableReportDates(state.contentDates,today,state.todayHasRecords))
+                if(target==null) {
+                    Toast.makeText(context,if(direction==WeekReportSwipeDirection.EARLIER)
+                        "没有更早的日报" else "没有更新的日报",Toast.LENGTH_SHORT).show()
+                } else if(dispatcher.dispatch(HomeAction.SelectDate(target))!=HomeActionResult.Accepted) {
+                    Toast.makeText(context,"暂时无法切换日报",Toast.LENGTH_SHORT).show()
+                }
+            }
+        ) else Modifier
         Surface(
             modifier = modifier.fillMaxWidth(),
             shape = if(f==null) RoundedCornerShape(16.dp) else visualShape(f,"radius","shape",0),
@@ -567,11 +597,14 @@ fun HomeScreen(
             LazyColumn(
                 state = listState,
                 reverseLayout = true,
+                // A selected day owns the list while its opening is located;
+                // repeated gestures cannot cancel that pending date transition.
+                userScrollEnabled = !singleDateMode || jump == null,
                 contentPadding = PaddingValues(horizontal = (f?.number("padding_horizontal",0) ?: 14).dp,
                     vertical = (f?.number("padding_vertical",0) ?: 8).dp),
                 verticalArrangement = if(f==null) Arrangement.Bottom else Arrangement.spacedBy(gap.dp,
                     if(f.flag("align_short_top",true)) Alignment.Top else Alignment.Bottom),
-                modifier = Modifier.fillMaxSize().then(backdrop).then(
+                modifier = Modifier.fillMaxSize().then(backdrop).then(weekSwipe).then(
                     if (collapseTimeHeaders) Modifier.onGloballyPositioned { feedBounds = it.boundsInWindow() }
                     else Modifier
                 )
@@ -622,6 +655,19 @@ fun HomeScreen(
                             )) { renderRow() }
                         } else renderRow()
                     }
+                }
+            }
+            if(singleDateMode) swipeFeedback?.let{direction->
+                val target=adjacentWeekReportDate(activeDate,direction,availableDates)
+                val label=when(direction) {
+                    WeekReportSwipeDirection.EARLIER->if(target!=null) "松手查看更早的日报" else "没有更早的日报"
+                    WeekReportSwipeDirection.LATER->if(target!=null) "松手查看较新的日报" else "没有更新的日报"
+                }
+                Surface(modifier=Modifier.align(Alignment.Center).testTag("week-report-swipe-feedback"),
+                    color=colors.surface,contentColor=colors.onSurface,
+                    border=BorderStroke(1.dp,colors.outlineVariant),shape=MaterialTheme.shapes.medium) {
+                    Text(label,modifier=Modifier.padding(horizontal=16.dp,vertical=10.dp),
+                        style=MaterialTheme.typography.labelMedium)
                 }
             }
             if(f!=null) {
@@ -699,22 +745,7 @@ fun HomeScreen(
         } else {
         val end = if(activeDate <= today && activeDate >= today.minusDays(6)) today else activeDate.plusDays(6).coerceAtMost(today)
         val dates = (6 downTo 0).map { end.minusDays(it.toLong()) }
-        Row(modifier.fillMaxWidth().pointerInput(activeDate, availableDates) {
-            var distance = 0f
-            detectVerticalDragGestures(
-                onDragStart = { distance = 0f },
-                onVerticalDrag = { change, amount -> change.consume(); distance += amount },
-                onDragEnd = {
-                    val threshold = 34.dp.toPx()
-                    val next = when {
-                        distance < -threshold -> availableDates.filter { it < activeDate }.maxOrNull()
-                        distance > threshold -> availableDates.filter { it > activeDate }.minOrNull()
-                        else -> null
-                    }
-                    next?.let { dispatcher.dispatch(HomeAction.SelectDate(it)) }
-                }
-            )
-        }, horizontalArrangement = Arrangement.SpaceEvenly) {
+        Row(modifier.fillMaxWidth().testTag("week-date-bar"), horizontalArrangement = Arrangement.SpaceEvenly) {
             dates.forEach { date ->
                 val enabled = date == today || date in availableDates
                 Box(Modifier.weight(1f).heightIn(min=48.dp).clickable(enabled=enabled, role=Role.Button) {
@@ -1163,19 +1194,7 @@ private fun StyledWeek(modifier:Modifier,s:HomeSlotVisual,active:LocalDate,today
     val innerHorizontal=if(hasMonthBanner)horizontal else 0.dp
     Column(modifier.fillMaxWidth().visualFrame(s,c.surface,0)
         .padding(horizontal=if(hasMonthBanner)0.dp else horizontal,vertical=s.number("padding_vertical",4).dp)
-        .pointerInput(active,available){
-            var distance=0f
-            detectVerticalDragGestures(onDragStart={distance=0f},onVerticalDrag={change,amount->change.consume();distance+=amount},
-                onDragEnd={
-                    val threshold=34.dp.toPx()
-                    val next=when{
-                        distance < -threshold -> available.filter{it<active}.maxOrNull()
-                        distance > threshold -> available.filter{it>active}.minOrNull()
-                        else -> null
-                    }
-                    next?.let{d.dispatch(HomeAction.SelectDate(it))}
-                })
-        }) {
+        .testTag("week-date-bar")) {
         val density=androidx.compose.ui.platform.LocalDensity.current
         val screenWidth=androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
         val monthImage=rememberSampledThemeImage(s.monthBackgroundAsset,
@@ -1224,6 +1243,7 @@ private fun StyledWeek(modifier:Modifier,s:HomeSlotVisual,active:LocalDate,today
             val later=available.any{it>active}
             Row(Modifier.fillMaxWidth().padding(horizontal=innerHorizontal,vertical=5.dp),horizontalArrangement=Arrangement.Center,
                 verticalAlignment=Alignment.CenterVertically) {
+                Text("日报区 ",color=fg,fontSize=s.number("hint_size",12).sp)
                 Text("↑ 上滑更早",color=fg.copy(alpha=if(earlier)1f else .55f),fontSize=s.number("hint_size",12).sp)
                 Text("  ·  ",color=fg,fontSize=s.number("hint_size",12).sp)
                 Text("↓ 下滑较新",color=fg.copy(alpha=if(later)1f else .55f),fontSize=s.number("hint_size",12).sp)

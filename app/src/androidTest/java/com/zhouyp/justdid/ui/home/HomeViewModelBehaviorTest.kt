@@ -35,6 +35,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.Modifier
@@ -768,6 +771,89 @@ class HomeViewModelBehaviorTest {
             // Only the test-created PNG and its own empty cache directory.
             icon.delete();dir.delete()
         }
+    }
+
+    /** Exercises the actual HomeScreen week/feed slots and its real date dispatcher with in-memory reports. */
+    @Test
+    fun weekSwipeMovesFromEmptyTodayToReportAndKeepsLongReportScrollLocal() {
+        val today = LocalDate.now()
+        val short = today.minusDays(1)
+        val long = today.minusDays(3)
+        val assets=InstrumentationRegistry.getInstrumentation().targetContext.assets
+        val root="themes/builtin-v1"
+        val resolved=DtcgResolver().resolve(assets.open("$root/global.json").bufferedReader().use{it.readText()},false)
+        val raw=StrictJson.parse(assets.open("$root/home.json").bufferedReader().use{it.readText()}).asJsonObject
+        raw.getAsJsonObject("jd_style").add("week",com.google.gson.JsonObject().apply{
+            addProperty("show_swipe_hint",true)
+        })
+        val visual=requireNotNull(HomeVisualStyle.parse(raw,false,resolvedHomeStyle(resolved).bindings(),null))
+        val vm=createViewModel(object: HomeRepository {
+            override suspend fun saveRecord(content:String)=Unit
+            override suspend fun getContentDates()=listOf(today,short,long)
+            override suspend fun getDailyDisplay(date:LocalDate)=DailyDisplay(date,when(date){
+                short->listOf(RecordGroup("09:00",listOf("Week short fixture"),RecordSource.REPORT))
+                long->List(80){i->RecordGroup("09:"+((i%60).toString().padStart(2,'0')),
+                    listOf("Week long fixture "+(i+1)+" "+ "Long body ".repeat(4)),RecordSource.REPORT)}
+                else->emptyList()
+            })
+        })
+        reportCompose.setContent {
+            MaterialTheme(colorScheme=resolved.colors,typography=resolved.typography,shapes=resolved.shapes) {
+                HomeScreen(rememberNavController(),vm,singleDateMode=true,collapseTimeHeaders=true,
+                    visualStyle=visual,renderer={scope->
+                        Column {
+                            scope.registry.render(HomeSlot.TOPBAR)
+                            scope.registry.render(HomeSlot.WEEK)
+                            scope.registry.render(HomeSlot.FEED,Modifier.weight(1f),singleDate=true)
+                            scope.registry.render(HomeSlot.COMPOSER)
+                        }
+                    })
+            }
+        }
+        reportCompose.waitUntil(timeoutMillis=10_000) {
+            !vm.uiState.value.historyRefreshing && today in vm.uiState.value.displays &&
+                vm.uiState.value.contentDates.contains(short)
+        }
+        fun gesture(tag:String,up:Boolean,fraction:Float){
+            reportCompose.onNodeWithTag(tag).performTouchInput {
+                val d=height*fraction
+                swipe(Offset(center.x,center.y+if(up)d/2 else -d/2),
+                    Offset(center.x,center.y+if(up)-d/2 else d/2),durationMillis=700)
+            }
+        }
+        fun settled(date:LocalDate){
+            reportCompose.waitUntil(timeoutMillis=15_000){
+                vm.uiState.value.anchorDate==date && vm.uiState.value.pendingReportJump==null
+            }
+        }
+        // Header no longer selects another date by a vertical drag.
+        gesture("week-date-bar",true,.75f)
+        reportCompose.waitForIdle()
+        assertEquals(today,vm.uiState.value.anchorDate)
+
+        gesture("week-report-feed",true,.45f)
+        settled(short)
+        reportCompose.onNodeWithText("Week short fixture").assertIsDisplayed()
+
+        gesture("week-report-feed",true,.45f)
+        settled(long)
+        val header=reportCompose.onNodeWithTag("report-header-$long").fetchSemanticsNode().boundsInRoot
+        val feed=reportCompose.onNodeWithTag("week-report-feed").fetchSemanticsNode().boundsInRoot
+        assertTrue("A new long report must open at its visual top: $header in $feed",
+            header.top>=feed.top-2f && header.top-feed.top<feed.height*.2f)
+        gesture("week-report-feed",true,.30f)
+        reportCompose.waitForIdle()
+        assertEquals(long,vm.uiState.value.anchorDate)
+        assertNull(vm.uiState.value.pendingReportJump)
+
+        // Calendar day taps still select the genuine date independently.
+        reportCompose.onNodeWithContentDescription(short.toString()).performClick()
+        settled(short)
+        gesture("week-report-feed",false,.45f)
+        reportCompose.waitForIdle()
+        // Today has no report and is intentionally not a swipe target.
+        assertEquals(short,vm.uiState.value.anchorDate)
+        assertNull(vm.uiState.value.pendingReportJump)
     }
 
     private fun createViewModel(homeRepository: HomeRepository = FakeHomeRepository()): HomeViewModel = HomeViewModel(
