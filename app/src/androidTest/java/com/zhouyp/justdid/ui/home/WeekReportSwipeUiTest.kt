@@ -84,13 +84,13 @@ class WeekReportSwipeUiTest {
         setup(1)
         swipeVertical(true)
         swipeVertical(false)
-        assertActions(WeekReportSwipeDirection.EARLIER, WeekReportSwipeDirection.LATER)
+        assertActions(WeekReportSwipeDirection.LATER, WeekReportSwipeDirection.EARLIER)
     }
 
     @Test fun emptyReportStillReceivesBoundaryGesture() {
         setup(0)
         swipeVertical(true)
-        assertActions(WeekReportSwipeDirection.EARLIER)
+        assertActions(WeekReportSwipeDirection.LATER)
     }
 
     @Test fun longerReportScrollsNormallyBeforeAnEdgeSwipe() {
@@ -111,12 +111,12 @@ class WeekReportSwipeUiTest {
         compose.waitForIdle()
         compose.runOnIdle { assertTrue(!listState.canScrollBackward && listState.canScrollForward) }
         swipeVertical(true)
-        assertActions(WeekReportSwipeDirection.EARLIER)
+        assertActions(WeekReportSwipeDirection.LATER)
         compose.runOnIdle { listState.requestScrollToItem(79) }
         compose.waitForIdle()
         compose.runOnIdle { assertTrue(!listState.canScrollForward && listState.canScrollBackward) }
         swipeVertical(false)
-        assertActions(WeekReportSwipeDirection.EARLIER, WeekReportSwipeDirection.LATER)
+        assertActions(WeekReportSwipeDirection.LATER, WeekReportSwipeDirection.EARLIER)
     }
 
     @Test fun diagonalAndShortMotionDoNotSwitch() {
@@ -146,6 +146,6 @@ class WeekReportSwipeUiTest {
         assertActions()
         compose.runOnIdle { enabled.value = true }
         swipeVertical(true)
-        assertActions(WeekReportSwipeDirection.EARLIER)
+        assertActions(WeekReportSwipeDirection.LATER)
     }
 }

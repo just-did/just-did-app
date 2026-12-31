@@ -117,6 +117,73 @@ class HomeContractTest {
         assertEquals("visible",day["jd_relative_visibility"])
     }
 
+
+    @Test fun minuteGroupingBoundariesAndContinuationBindingsRemainStable() {
+        data class Case(val lengths: List<Int>,val combined:Boolean)
+        val cases=listOf(
+            Case(listOf(10,10),true),Case(listOf(10,10,10),true),
+            Case(listOf(10,10,10,10),true),Case(listOf(10,10,10,10,10),false),
+            Case(listOf(499,1),true),Case(listOf(500,1),false),Case(listOf(501,1),false),
+            Case(listOf(375,375,375,375),true),Case(listOf(376,375,375,375),false)
+        )
+        for(source in listOf(RecordSource.REPORT,RecordSource.STAGING)) for(case in cases){
+            val entries=case.lengths.mapIndexed{index,length->
+                DisplayRow.ContentLine(earlier,index,('a'+index).toString().repeat(length),source)
+            }
+            val rows=(listOf(DisplayRow.DayHeader(earlier),DisplayRow.TimeHeader(earlier,entries.size,"09:15",source))+entries).asReversed()
+            val groups=HomeContractAdapter.smallGroups(rows)
+            assertEquals("source=$source lengths=${case.lengths}",case.combined,groups.containsKey(entries.first().key))
+            val group=groups[entries.first().key]
+            if(case.combined){
+                assertEquals(entries.drop(1).map{it.key}.toSet(),group!!.hiddenKeys)
+                assertEquals(entries.joinToString("\n"){it.text},group.text)
+            }
+            val state=HomeUiState(displayRows=rows)
+            val projections=HomeContractAdapter.projectRows(state,today,groups).associateBy{it.key}
+            val first=projections.getValue(entries.first().key).bindings()
+            assertEquals("09:15",first["jd_entry_time"])
+            assertEquals("visible",first["jd_time_visibility"])
+            assertEquals(if(source==RecordSource.STAGING)"\u672a\u540c\u6b65" else "\u5df2\u540c\u6b65",first["jd_entry_sync_label"])
+            assertEquals(if(source==RecordSource.STAGING)"visible" else "gone",first["jd_status_visibility"])
+            assertEquals(if(source==RecordSource.REPORT)"visible" else "gone",first["jd_synced_visibility"])
+            for(entry in entries.drop(1)){
+                val binding=projections.getValue(entry.key).bindings()
+                assertEquals("",binding["jd_entry_time"])
+                assertEquals("",binding["jd_entry_status"])
+                assertEquals("",binding["jd_entry_sync_label"])
+                assertEquals("gone",binding["jd_time_visibility"])
+                assertEquals("gone",binding["jd_status_visibility"])
+                assertEquals("gone",binding["jd_synced_visibility"])
+            }
+            val visible=HomeContractAdapter.visibleRows(rows,null,true,group?.hiddenKeys.orEmpty())
+            assertEquals(if(case.combined)1 else entries.size,visible.count{it is DisplayRow.ContentLine})
+        }
+    }
+
+    @Test fun sameMinuteReportAndStagingAreIndependentGroups() {
+        val reportFirst=DisplayRow.ContentLine(earlier,0,"report-first",RecordSource.REPORT)
+        val reportNext=DisplayRow.ContentLine(earlier,1,"report-next",RecordSource.REPORT)
+        val stagingFirst=DisplayRow.ContentLine(earlier,2,"staging-first",RecordSource.STAGING)
+        val stagingNext=DisplayRow.ContentLine(earlier,3,"staging-next",RecordSource.STAGING)
+        val rows=listOf(DisplayRow.DayHeader(earlier),
+            DisplayRow.TimeHeader(earlier,4,"09:15",RecordSource.REPORT),reportFirst,reportNext,
+            DisplayRow.TimeHeader(earlier,5,"09:15",RecordSource.STAGING),stagingFirst,stagingNext).asReversed()
+        val state=HomeUiState(displayRows=rows)
+        val groups=HomeContractAdapter.smallGroups(rows)
+        assertEquals(setOf(reportFirst.key,stagingFirst.key),groups.keys)
+        assertEquals("report-first\nreport-next",groups.getValue(reportFirst.key).text)
+        assertEquals("staging-first\nstaging-next",groups.getValue(stagingFirst.key).text)
+        for(projected in listOf(HomeContractAdapter.projectRows(state,today),HomeContractAdapter.projectRows(state,today,groups))){
+            val byKey=projected.associateBy{it.key}
+            assertEquals("09:15",byKey.getValue(reportFirst.key).time)
+            assertEquals("09:15",byKey.getValue(stagingFirst.key).time)
+            assertEquals("",byKey.getValue(reportNext.key).time)
+            assertEquals("",byKey.getValue(stagingNext.key).time)
+            assertEquals("REPORT",byKey.getValue(reportNext.key).source)
+            assertEquals("STAGING",byKey.getValue(stagingNext.key).source)
+        }
+    }
+
     @Test fun groupFooterUsesActualLastEntryWithRealTimeAndSourceInBothModes() {
         val rows=listOf(
             DisplayRow.ContentLine(earlier,0,"two",RecordSource.STAGING),

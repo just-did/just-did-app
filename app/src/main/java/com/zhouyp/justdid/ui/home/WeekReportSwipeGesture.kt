@@ -60,8 +60,8 @@ internal class WeekReportSwipeGesture(
     private fun direction(): WeekReportSwipeDirection? {
         if (axis != Axis.VERTICAL || abs(totalY) < abs(totalX) * 1.2f) return null
         return when {
-            boundaryY <= -triggerPx -> WeekReportSwipeDirection.EARLIER
-            boundaryY >= triggerPx -> WeekReportSwipeDirection.LATER
+            boundaryY <= -triggerPx -> WeekReportSwipeDirection.LATER
+            boundaryY >= triggerPx -> WeekReportSwipeDirection.EARLIER
             else -> null
         }
     }

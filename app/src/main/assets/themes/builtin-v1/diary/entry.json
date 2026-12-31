@@ -15,14 +15,8 @@
           },
           "items": [
             {
-              "type": "text",
-              "text": "@{jd_entry_time}",
-              "text_color": "@{jd_local_sub}",
-              "font_size": 12,
-              "font_size_unit": "sp",
-              "font_weight": "regular",
-              "font_family": "sans-serif",
-              "text_alignment_horizontal": "left",
+              "type": "container",
+              "orientation": "vertical",
               "width": {
                 "type": "fixed",
                 "value": 36
@@ -30,7 +24,25 @@
               "height": {
                 "type": "wrap_content"
               },
-              "visibility": "@{jd_time_visibility}"
+              "items": [
+                {
+                  "type": "text",
+                  "text": "@{jd_entry_time}",
+                  "text_color": "@{jd_local_sub}",
+                  "font_size": 12,
+                  "font_size_unit": "sp",
+                  "font_weight": "regular",
+                  "font_family": "sans-serif",
+                  "text_alignment_horizontal": "left",
+                  "width": {
+                    "type": "match_parent"
+                  },
+                  "height": {
+                    "type": "wrap_content"
+                  },
+                  "visibility": "@{jd_time_visibility}"
+                }
+              ]
             },
             {
               "type": "container",

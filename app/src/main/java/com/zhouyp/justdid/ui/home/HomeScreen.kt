@@ -1244,9 +1244,9 @@ private fun StyledWeek(modifier:Modifier,s:HomeSlotVisual,active:LocalDate,today
             Row(Modifier.fillMaxWidth().padding(horizontal=innerHorizontal,vertical=5.dp),horizontalArrangement=Arrangement.Center,
                 verticalAlignment=Alignment.CenterVertically) {
                 Text("日报区 ",color=fg,fontSize=s.number("hint_size",12).sp)
-                Text("↑ 上滑更早",color=fg.copy(alpha=if(earlier)1f else .55f),fontSize=s.number("hint_size",12).sp)
+                Text("↑ 上滑较新",color=fg.copy(alpha=if(later)1f else .55f),fontSize=s.number("hint_size",12).sp)
                 Text("  ·  ",color=fg,fontSize=s.number("hint_size",12).sp)
-                Text("↓ 下滑较新",color=fg.copy(alpha=if(later)1f else .55f),fontSize=s.number("hint_size",12).sp)
+                Text("↓ 下滑更早",color=fg.copy(alpha=if(earlier)1f else .55f),fontSize=s.number("hint_size",12).sp)
             }
         }
     }
