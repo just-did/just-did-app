@@ -831,11 +831,11 @@ class HomeViewModelBehaviorTest {
         reportCompose.waitForIdle()
         assertEquals(today,vm.uiState.value.anchorDate)
 
-        gesture("week-report-feed",true,.45f)
+        gesture("week-report-feed",false,.45f)
         settled(short)
         reportCompose.onNodeWithText("Week short fixture").assertIsDisplayed()
 
-        gesture("week-report-feed",true,.45f)
+        gesture("week-report-feed",false,.45f)
         settled(long)
         val header=reportCompose.onNodeWithTag("report-header-$long").fetchSemanticsNode().boundsInRoot
         val feed=reportCompose.onNodeWithTag("week-report-feed").fetchSemanticsNode().boundsInRoot
@@ -849,7 +849,7 @@ class HomeViewModelBehaviorTest {
         // Calendar day taps still select the genuine date independently.
         reportCompose.onNodeWithContentDescription(short.toString()).performClick()
         settled(short)
-        gesture("week-report-feed",false,.45f)
+        gesture("week-report-feed",true,.45f)
         reportCompose.waitForIdle()
         // Today has no report and is intentionally not a swipe target.
         assertEquals(short,vm.uiState.value.anchorDate)

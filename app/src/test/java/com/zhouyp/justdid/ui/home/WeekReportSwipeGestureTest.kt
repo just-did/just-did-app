@@ -17,23 +17,23 @@ class WeekReportSwipeGestureTest {
     @Test fun exactThresholdDoesNotAddTouchSlop() {
         val g = gesture()
         assertNull(g.move(0f, -6f, true))
-        assertEquals(WeekReportSwipeDirection.EARLIER, g.move(0f, -28f, true))
-        assertEquals(WeekReportSwipeDirection.EARLIER, g.finish())
+        assertEquals(WeekReportSwipeDirection.LATER, g.move(0f, -28f, true))
+        assertEquals(WeekReportSwipeDirection.LATER, g.finish())
     }
 
-    @Test fun upwardBoundaryMoveTriggersEarlierExactlyOnce() {
+    @Test fun upwardBoundaryMoveTriggersLaterExactlyOnce() {
         val g = gesture()
-        assertEquals(WeekReportSwipeDirection.EARLIER, g.move(2f, -40f, true))
-        assertEquals(WeekReportSwipeDirection.EARLIER, g.finish())
+        assertEquals(WeekReportSwipeDirection.LATER, g.move(2f, -40f, true))
+        assertEquals(WeekReportSwipeDirection.LATER, g.finish())
         assertNull(g.finish())
         assertNull(g.move(0f, -100f, true))
     }
 
-    @Test fun downwardBoundaryMoveTriggersLater() {
+    @Test fun downwardBoundaryMoveTriggersEarlier() {
         val g = gesture()
         assertNull(g.move(1f, 20f, true))
-        assertEquals(WeekReportSwipeDirection.LATER, g.move(0f, 15f, true))
-        assertEquals(WeekReportSwipeDirection.LATER, g.finish())
+        assertEquals(WeekReportSwipeDirection.EARLIER, g.move(0f, 15f, true))
+        assertEquals(WeekReportSwipeDirection.EARLIER, g.finish())
     }
 
     @Test fun longNativeConsumedScrollNeverTriggers() {
@@ -49,13 +49,13 @@ class WeekReportSwipeGestureTest {
         assertNull(g.finish())
         val next = gesture()
         next.move(0f, -500f, false)
-        assertEquals(WeekReportSwipeDirection.EARLIER, next.move(0f, -34f, true))
-        assertEquals(WeekReportSwipeDirection.EARLIER, next.finish())
+        assertEquals(WeekReportSwipeDirection.LATER, next.move(0f, -34f, true))
+        assertEquals(WeekReportSwipeDirection.LATER, next.finish())
     }
 
     @Test fun leavingBoundaryClearsFeedbackAndAccumulatedDistance() {
         val g = gesture()
-        assertEquals(WeekReportSwipeDirection.EARLIER, g.move(0f, -40f, true))
+        assertEquals(WeekReportSwipeDirection.LATER, g.move(0f, -40f, true))
         assertNull(g.move(0f, -2f, false))
         assertNull(g.move(0f, -10f, true))
         assertNull(g.finish())
@@ -76,7 +76,7 @@ class WeekReportSwipeGestureTest {
 
     @Test fun reversingBeforeReleaseCancelsPriorThresholdFeedback() {
         val g = gesture()
-        assertEquals(WeekReportSwipeDirection.EARLIER, g.move(0f, -40f, true))
+        assertEquals(WeekReportSwipeDirection.LATER, g.move(0f, -40f, true))
         assertNull(g.move(0f, 10f, true))
         assertNull(g.finish())
     }
@@ -84,13 +84,13 @@ class WeekReportSwipeGestureTest {
     @Test fun deliberateOppositeBoundarySwipeUsesNetDistance() {
         val g = gesture()
         g.move(0f, -40f, true)
-        assertEquals(WeekReportSwipeDirection.LATER, g.move(0f, 75f, true))
-        assertEquals(WeekReportSwipeDirection.LATER, g.finish())
+        assertEquals(WeekReportSwipeDirection.EARLIER, g.move(0f, 75f, true))
+        assertEquals(WeekReportSwipeDirection.EARLIER, g.finish())
     }
 
     @Test fun cancelledGestureCannotTrigger() {
         val g = gesture()
-        assertEquals(WeekReportSwipeDirection.LATER, g.move(0f, 45f, true))
+        assertEquals(WeekReportSwipeDirection.EARLIER, g.move(0f, 45f, true))
         g.cancel()
         assertNull(g.finish())
         assertNull(g.move(0f, 100f, true))
