@@ -36,7 +36,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -763,7 +762,7 @@ fun HomeScreen(
     val scope = HomeRenderScope(presentation,registry,dispatcher::dispatchTemplate)
     Column(
         modifier = Modifier.fillMaxSize().background(colors.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing).imePadding()
+            .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = if(visualStyle==null)14.dp else 0.dp),
         verticalArrangement = Arrangement.spacedBy(if(visualStyle==null)8.dp else 0.dp)
     ) {

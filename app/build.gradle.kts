@@ -15,7 +15,7 @@ val keystoreProperties = Properties().apply {
     }
 }
 
-val baseVersionCode = 10
+val baseVersionCode = 11
 
 android {
     namespace = "com.zhouyp.justdid"
@@ -26,7 +26,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = baseVersionCode
-        versionName = "1.3.2"
+        versionName = "1.3.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
