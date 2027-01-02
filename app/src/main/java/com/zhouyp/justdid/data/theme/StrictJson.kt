@@ -56,3 +56,26 @@ object StrictJson {
         }
     }
 }
+
+
+/** One strictly parsed document. Never expose the retained mutable Gson tree.
+ * Consumers may transform their own deep copy without affecting other
+ * validators, appearances, rendering sessions or the snapshot's raw bytes. */
+internal class ThemeJsonDocument private constructor(private val root: JsonElement) {
+    fun copyRoot(): JsonElement = root.deepCopy()
+
+    companion object {
+        fun parse(raw: String): ThemeJsonDocument = ThemeJsonDocument(StrictJson.parse(raw))
+    }
+}
+
+/** All payload documents owned by one exact snapshot. The manifest is verified
+ * independently; this object contains no signature or authorization state. */
+internal class ThemeParsedDocuments(
+    val global: ThemeJsonDocument,
+    val home: ThemeJsonDocument,
+    val dayHeader: ThemeJsonDocument?,
+    val entry: ThemeJsonDocument?
+) {
+    val parsedCount: Int get() = 2 + (if(dayHeader != null) 1 else 0) + (if(entry != null) 1 else 0)
+}

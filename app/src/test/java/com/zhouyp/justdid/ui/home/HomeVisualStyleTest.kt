@@ -69,4 +69,22 @@ class HomeVisualStyleTest {
             """{"jd_style":{"feed":{"entry_marker_pending_color":"#00112233"}}}"""
         ).forEach { text -> assertTrue("Should reject: $text",runCatching{parse(text)}.isFailure) }
     }
+    @Test fun currentNativeAppearanceOnlyProbesSelectedVariantAndPreservesLegacyFullAudit(){
+        val asset=JsonParser.parseString("""{"light":"day.png","dark":"night.webp"}""")
+        val probed=mutableListOf<String>()
+        fun read(name:String):java.io.File{probed+=name;return java.io.File(name)}
+        assertEquals("day.png",HomeVisualStyle.resolveLocalAsset(asset,false,false,::read).name)
+        assertEquals(listOf("day.png"),probed)
+        probed.clear()
+        assertEquals("night.webp",HomeVisualStyle.resolveLocalAsset(asset,true,false,::read).name)
+        assertEquals(listOf("night.webp"),probed)
+        probed.clear()
+        HomeVisualStyle.resolveLocalAsset(asset,false,::read)
+        assertEquals(listOf("day.png","night.webp"),probed)
+        val invalid=JsonParser.parseString("""{"jd_style":{"colors":{"jd_local_test":{"light":"#FFFFFF","dark":"bad"}}}}""").asJsonObject
+        assertNotNull(HomeVisualStyle.parse(invalid,false,globals,null,auditBothVariants=false))
+        assertTrue(runCatching{HomeVisualStyle.parse(invalid,true,globals,null,auditBothVariants=false)}.isFailure)
+        assertTrue(runCatching{HomeVisualStyle.parse(invalid,false,globals,null)}.isFailure)
+    }
+
 }

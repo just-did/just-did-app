@@ -71,16 +71,20 @@ class HomeVisualStyle private constructor(
             return (maxOf(x,y)+0.05)/(minOf(x,y)+0.05)
         }
         /**
-         * Resolve one legacy basename or an exact light/dark pair.  Always validate BOTH
-         * paths before choosing the current mode, including the non-selected variant.
+         * Resolve one legacy basename or an exact light/dark pair. Full package audits
+         * validate both; current-mode preparation of an authenticated package checks only
+         * the selected resource path, without probing the inactive image a second time.
          */
-        internal fun resolveLocalAsset(value:JsonElement,dark:Boolean,resolve:(String)->File):File {
+        internal fun resolveLocalAsset(value:JsonElement,dark:Boolean,resolve:(String)->File):File =
+            resolveLocalAsset(value,dark,true,resolve)
+        internal fun resolveLocalAsset(value:JsonElement,dark:Boolean,auditBothVariants:Boolean,resolve:(String)->File):File {
             fun leaf(item:JsonElement?):String=stringValue(item).also{
                 require(assetName.matches(it)&&!it.contains("..")){"Invalid local slot asset"}
             }
             if(value.isJsonPrimitive&&value.asJsonPrimitive.isString)return resolve(leaf(value))
             val pair=objectValue(value)
             require(pair.keySet()==setOf("light","dark")){"Both light/dark local assets must be declared"}
+            if(!auditBothVariants)return resolve(leaf(pair.get(if(dark)"dark" else "light")))
             val lightName=leaf(pair.get("light"));val darkName=leaf(pair.get("dark"))
             val light=resolve(lightName);val night=resolve(darkName)
             return if(dark)night else light
@@ -97,7 +101,7 @@ class HomeVisualStyle private constructor(
             }
         }
         /** Null means legacy package: the native renderer preserves the previous layout. */
-        fun parse(homeRootJson: JsonObject, dark: Boolean, styleBindings: Map<String,Any>, assetDir: File?): HomeVisualStyle? {
+        fun parse(homeRootJson: JsonObject, dark: Boolean, styleBindings: Map<String,Any>, assetDir: File?, auditBothVariants:Boolean=true): HomeVisualStyle? {
             if(!homeRootJson.has("jd_style"))return null
             val root=objectValue(homeRootJson.get("jd_style"))
             require(setOf("colors","topbar","feed","composer","week").containsAll(root.keySet())){"Unknown home style field"}
@@ -108,8 +112,10 @@ class HomeVisualStyle private constructor(
                 o.entrySet().forEach { (key,pair) ->
                     require(localName.matches(key)&&key !in resolved){"Invalid local color name"}
                     val p=objectValue(pair);require(p.keySet()==setOf("light","dark")){"A local color needs light/dark"}
-                    val light=colorValue(stringValue(p.get("light")));val night=colorValue(stringValue(p.get("dark")))
-                    locals[key]=if(dark)night else light
+                    locals[key]=if(auditBothVariants){
+                        val light=colorValue(stringValue(p.get("light")));val night=colorValue(stringValue(p.get("dark")))
+                        if(dark)night else light
+                    }else colorValue(stringValue(p.get(if(dark)"dark" else "light")))
                 }
             }
             val palette=resolved+locals
@@ -138,7 +144,7 @@ class HomeVisualStyle private constructor(
                     it.asJsonArray.map(::color)
                 }?:emptyList()
                 fun localAsset(key:String)=input.get(key)?.let { value->
-                    resolveLocalAsset(value,dark){leaf->ThemeLayout.safeAsset(assetDir,leaf)}
+                    resolveLocalAsset(value,dark,auditBothVariants){leaf->ThemeLayout.safeAsset(assetDir,leaf)}
                 }
                 return HomeSlotVisual(c,n,f,q,gradient("gradient"),gradient("button_gradient"),localAsset("leading_asset"),localAsset("title_end_asset"),localAsset("month_background_asset"))
             }

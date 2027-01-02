@@ -2,7 +2,9 @@ package com.zhouyp.justdid.ui.theme
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.ui.draw.clip
@@ -61,6 +63,14 @@ private class HostSlotFactory(private val body:@Composable (Modifier)->Unit):Div
     val foreground=currentEntry?.id==homeEntry.id&&lifecycle==Lifecycle.State.RESUMED
     fun foregroundNow()=navController.currentBackStackEntry?.id==homeEntry.id&&homeEntry.lifecycle.currentState==Lifecycle.State.RESUMED
     val renderSession=rememberAdmittedTheme(session,foreground,::foregroundNow)
+    // Keep the route mounted so it can reach RESUMED, but never expose the
+    // default native home while its first pending-theme admission is waiting.
+    val readiness=LocalThemeStartupReadiness.current
+    val showHome=rememberInitialContentAdmission(renderSession!=null||readiness==ThemeStartupReadiness.NATIVE_FALLBACK)
+    if(!showHome){
+        ThemeStartupScreen(session?.prepared?.dark?:isSystemInDarkTheme())
+        return
+    }
     val renderer:(@Composable (HomeRenderScope)->Unit)?=renderSession?.let{shown->
         {scope->key(shown.prepared.snapshot.key,shown.revision){
             DynamicHome(scope,shown,foreground,::foregroundNow)
@@ -87,6 +97,8 @@ internal fun rememberAdmittedTheme(session:ThemeSession?,foreground:Boolean,fore
     val context=LocalContext.current
     val handler=remember{Handler(Looper.getMainLooper())}
     val key=prepared.snapshot.key
+    val renderStarted=remember(key,session.revision){SystemClock.elapsedRealtime()}
+    var readyLogged by remember(key,session.revision){mutableStateOf(false)}
     var failed by remember(key){mutableStateOf(false)}
     var rowsFailed by remember(key){mutableStateOf(false)}
     val seen=remember(key){mutableStateListOf<HomeSlot>()}
@@ -161,7 +173,14 @@ internal fun rememberAdmittedTheme(session:ThemeSession?,foreground:Boolean,fore
         if(!foreground||!foregroundNow())return@LaunchedEffect
         if(failed||card==null){session.failed("主题首页渲染失败，已恢复默认")}
         else if(rowsFailed){session.failed("主题日报渲染失败，已恢复默认")}
-        else if(ready){if(session.pending){withFrameNanos{};withFrameNanos{};if(!failed&&!rowsFailed&&foregroundNow())session.healthy()}}
+        else if(ready){
+            if(!readyLogged){
+                val finished=SystemClock.elapsedRealtime()
+                themeStartupLog(context,"phase=required_slots_positioned durationMs=${finished-renderStarted} elapsedMs=$finished pending=${session.pending}")
+                readyLogged=true
+            }
+            if(session.pending){withFrameNanos{};withFrameNanos{};if(!failed&&!rowsFailed&&foregroundNow())session.healthy()}
+        }
         else{delay(5000);if(foregroundNow()&&!HomeSlot.entries.filter{it.required}.all{it in seen}){failed=true;session.failed("主题核心组件未加载，已恢复默认")}}
     }
     if(card==null||failed){

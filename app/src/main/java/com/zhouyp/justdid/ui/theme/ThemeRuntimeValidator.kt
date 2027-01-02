@@ -5,32 +5,35 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import androidx.compose.ui.graphics.toArgb
 import com.zhouyp.justdid.domain.theme.ThemeSnapshot
 import com.zhouyp.justdid.domain.theme.ThemeCompatibility
-import com.zhouyp.justdid.data.theme.StrictJson
 import com.zhouyp.justdid.ui.home.HomeVisualStyle
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton class ThemeRuntimeValidator @Inject internal constructor(private val tokens:DtcgResolver,@ApplicationContext private val context:Context) {
     fun validate(snapshot:ThemeSnapshot){
-        val light=tokens.resolve(snapshot.globalJson,false)
-        val dark=tokens.resolve(snapshot.globalJson,true)
+        val docs=snapshot.documents
+        val (light,dark)=tokens.resolveBoth(docs.global)
         val visualV2=ThemeCompatibility.VISUAL_V2 in snapshot.manifest.requiredCapabilities
         require(!visualV2||snapshot.manifest.minRendererVersion>=2){"Visual v2 requires renderer version 2"}
-        val homeRoot=StrictJson.parse(snapshot.homeJson).asJsonObject
+        val homeRoot=docs.home.copyRoot().asJsonObject
         HomeVisualStyle.validateAssetVariantCapability(homeRoot,snapshot.manifest.requiredCapabilities)
-        val localKeys=if(visualV2)ThemeLayout.localColors(snapshot.homeJson,false).keys else emptySet()
+        // Full audit, exactly one resolution per appearance of the same strictly parsed document.
+        val localLight=if(visualV2)ThemeLayout.localColors(docs.home,false,auditBothValues=false) else emptyMap()
+        val localDark=if(visualV2)ThemeLayout.localColors(docs.home,true,auditBothValues=false) else emptyMap()
+        val localKeys=localLight.keys
+        require(localDark.keys==localKeys){"Inconsistent local color declaration"}
         snapshot.assetDir?.let{dir->
             require(dir.isDirectory)
             val files=dir.listFiles().orEmpty()
             if(files.isNotEmpty())require("assets.local.v1" in snapshot.manifest.requiredCapabilities){"Missing local assets capability"}
             files.forEach{ThemeLayout.safeAsset(dir,it.name)}
         }
-        val home=ThemeLayout.check(snapshot.homeJson,LayoutScope.HOME,snapshot.assetDir,visualV2,localKeys)
+        val home=ThemeLayout.check(docs.home,LayoutScope.HOME,snapshot.assetDir,visualV2,localKeys,auditBothLocalColors=false)
         require(!home.week || "home.week.v1" in snapshot.manifest.requiredCapabilities){"Missing week capability"}
         require((snapshot.dayHeaderJson==null&&snapshot.entryJson==null)||"diary.dynamic.v1" in snapshot.manifest.requiredCapabilities){"Missing diary capability"}
         // A v1 theme may omit one template. Preserve exact legacy bundled layout, never a new design.
-        val day=ThemeLayout.check(snapshot.dayHeaderJson?:BuiltInTheme.legacyDay(context),LayoutScope.DAY,snapshot.assetDir,visualV2&&snapshot.dayHeaderJson!=null,localKeys)
-        val entry=ThemeLayout.check(snapshot.entryJson?:BuiltInTheme.legacyEntry(context),LayoutScope.ENTRY,snapshot.assetDir,visualV2&&snapshot.entryJson!=null,localKeys)
+        val day=ThemeLayout.check(docs.dayHeader?:BuiltInTheme.legacyDayDocument(context),LayoutScope.DAY,snapshot.assetDir,visualV2&&docs.dayHeader!=null,localKeys,auditBothLocalColors=false)
+        val entry=ThemeLayout.check(docs.entry?:BuiltInTheme.legacyEntryDocument(context),LayoutScope.ENTRY,snapshot.assetDir,visualV2&&docs.entry!=null,localKeys,auditBothLocalColors=false)
         val homeData=mapOf("jd_home_date" to "2026-12-28","jd_selected_date" to "2026-12-28","jd_connected" to false,
             "jd_pushing" to false,"jd_can_record" to true,"jd_can_push" to false,"jd_loading" to false,"jd_empty" to false)
         val dayData=mapOf("jd_day_date" to "2026-12-28","jd_day_title" to "今天","jd_weekday" to "星期一","jd_is_today" to true,"jd_has_report" to true,
@@ -50,8 +53,9 @@ import javax.inject.Singleton
         listOf(light,dark).forEachIndexed { i,t ->
             val global=resolvedHomeStyle(t).bindings()
             val roles=themeTextRoleStyles(t)
-            val local=if(visualV2)ThemeLayout.localColors(snapshot.homeJson,i==1) else emptyMap()
-            val visual=if(visualV2)HomeVisualStyle.parse(homeRoot,i==1,global,snapshot.assetDir) else null
+            val local=if(i==1)localDark else localLight
+            // Both selected-mode passes execute here; inactive assets are not re-probed per pass.
+            val visual=if(visualV2)HomeVisualStyle.parse(homeRoot,i==1,global,snapshot.assetDir,auditBothVariants=false) else null
             visual?.let {
                 require(it.colorBindings.keys==local.keys){"Inconsistent local color declaration"}
                 val f=it.feed
@@ -93,5 +97,6 @@ import javax.inject.Singleton
                 }
             }
         }
+        themeStartupLog(context,"phase=runtime_audit modes=2 ok=true")
     }
 }

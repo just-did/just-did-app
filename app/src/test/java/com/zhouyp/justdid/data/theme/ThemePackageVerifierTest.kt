@@ -129,4 +129,139 @@ class ThemePackageVerifierTest {
         val release=ThemePackageVerifier(ThemeTrust{null},7){}
         assertEquals(ThemeVerification.UNVERIFIED,release.verifyAndExtract(arc,tmp.newFolder(),true).verification)
     }
+
+    @Test fun coldValidationReceiptSkipsOnlySignatureAndRuntimeAndRevalidatesOnContextChange(){
+        var runtimeCalls=0
+        val officialVerifier=ThemePackageVerifier(ThemeTrust{if(it=="official-1")pair.public else null},7){runtimeCalls++}
+        val base=tmp.newFolder();val store=ThemeLocalStore(base)
+        val context=ThemeValidationContext(7,1000,trustProfile="release",officialKeySha256=sha(pair.public.encoded),testKeySha256=null)
+        val stage=store.createStaging();val pay=File(stage,"payload").apply{mkdir()}
+        val data=payload();val m=manifest(data,keyId="official-1")
+        val snap=officialVerifier.verifyAndExtract(zip(data,m),pay)
+        store.commitVerified(pay,snap,false)
+        var metric:ThemeVerificationMetrics?=null
+        val before=runtimeCalls
+        store.verifyInstalled(snap.key,officialVerifier,context,allowFast=true,recordFull=true){metric=it}
+        assertEquals("full",metric?.path);assertEquals(1,metric?.ecdsaCalls);assertEquals(1,metric?.runtimeCalls)
+        assertEquals(before+1,runtimeCalls)
+        store.verifyInstalled(snap.key,officialVerifier,context,allowFast=true){metric=it}
+        assertEquals("fast",metric?.path);assertEquals(0,metric?.ecdsaCalls);assertEquals(0,metric?.runtimeCalls)
+        assertEquals(before+1,runtimeCalls)
+        // Each environment mismatch forces full verification; selection and pending
+        // also pass allowFast=false even when a current matching receipt exists.
+        val variants=listOf(context.copy(packageLastUpdateTime=1001),context.copy(appVersionCode=8),
+            context.copy(rendererVersion=3),context.copy(contractVersion=2),context.copy(validatorRevision=2),
+            context.copy(trustProfile="debug"),context.copy(officialKeySha256="a".repeat(64)))
+        for(changed in variants){
+            store.verifyInstalled(snap.key,officialVerifier,changed,allowFast=true){metric=it}
+            assertEquals("full",metric?.path);assertEquals(1,metric?.ecdsaCalls);assertEquals(1,metric?.runtimeCalls)
+        }
+        store.verifyInstalled(snap.key,officialVerifier,context,allowFast=false){metric=it}
+        assertEquals("full",metric?.path)
+        val receipt=File(base,"theme-validation/${snap.key.id}/${snap.key.version}.json")
+        receipt.writeText("broken")
+        store.verifyInstalled(snap.key,officialVerifier,context,allowFast=true,recordFull=true){metric=it}
+        assertEquals("full",metric?.path)
+        store.verifyInstalled(snap.key,officialVerifier,context,allowFast=true){metric=it}
+        assertEquals("fast",metric?.path)
+        store.remove(snap.key);assertFalse(receipt.exists())
+    }
+    @Test fun receiptStillRejectsFileClosureAndPinsManifestAndSignatureAcrossUpgrade(){
+        val base=tmp.newFolder();val store=ThemeLocalStore(base)
+        val context=ThemeValidationContext(7,1000,trustProfile="debug",officialKeySha256=null,testKeySha256=sha(pair.public.encoded))
+        val data=payload();val m=manifest(data);val sig=sign(m)
+        val stage=store.createStaging();val pay=File(stage,"payload").apply{mkdir()}
+        val snap=verifier.verifyAndExtract(zip(data,m,sig),pay)
+        val target=store.commitVerified(pay,snap,false)
+        store.verifyInstalled(snap.key,verifier,context,false,true)
+        var metric:ThemeVerificationMetrics?=null
+        File(target,"home.json").writeText("[]") // equal length, different bytes
+        reject{store.verifyInstalled(snap.key,verifier,context,true)}
+        File(target,"home.json").writeBytes(data.getValue("home.json"))
+        store.verifyInstalled(snap.key,verifier,context,true,true){metric=it}
+        assertEquals("full",metric?.path)
+        File(target,"extra.json").writeText("{}")
+        reject{store.verifyInstalled(snap.key,verifier,context,true)}
+        File(target,"extra.json").delete()
+        File(target,"home.json").delete()
+        reject{store.verifyInstalled(snap.key,verifier,context,true)}
+        File(target,"home.json").writeBytes(data.getValue("home.json"))
+        val changed=m+" ".toByteArray()
+        File(target,"manifest.json").writeBytes(changed)
+        File(target,"manifest.sig").writeBytes(sign(changed))
+        reject{store.verifyInstalled(snap.key,verifier,context.copy(packageLastUpdateTime=2000),true,true)}
+        File(target,"manifest.json").writeBytes(m)
+        File(target,"manifest.sig").writeBytes(sign(m)) // different valid ECDSA signature, same manifest
+        reject{store.verifyInstalled(snap.key,verifier,context,false,true)}
+        File(target,"manifest.sig").writeBytes(sig)
+        store.verifyInstalled(snap.key,verifier,context,true,true){metric=it}
+        assertEquals("full",metric?.path)
+    }
+    @Test fun unsignedReceiptNeverReplacesAuthorizationAndImpossibleClassificationIsNotTrusted(){
+        val base=tmp.newFolder();val store=ThemeLocalStore(base)
+        val context=ThemeValidationContext(7,1000,trustProfile="release",officialKeySha256=sha(pair.public.encoded),testKeySha256=null)
+        val data=payload();val m=manifest(data,keyId="unsigned-personal")
+        val stage=store.createStaging();val pay=File(stage,"payload").apply{mkdir()}
+        val snap=verifier.verifyAndExtract(zip(data,m,null),pay,true)
+        val target=store.commitVerified(pay,snap,true)
+        store.verifyInstalled(snap.key,verifier,context,false,true)
+        var metric:ThemeVerificationMetrics?=null
+        store.verifyInstalled(snap.key,verifier,context,true){metric=it}
+        assertEquals("fast",metric?.path);assertEquals(0,metric?.runtimeCalls)
+        val grant=File(base,"theme-authorizations/${snap.key.id}/${snap.key.version}");assertTrue(grant.delete())
+        reject{store.verifyInstalled(snap.key,verifier,context,true)}
+        val records=ThemeValidationStore(base)
+        // Even a structurally impossible private record cannot supply a missing grant.
+        records.write(ThemeValidationReceipt(snap.key,requireNotNull(snap.fingerprint),ThemeVerification.VERIFIED_OFFICIAL,context))
+        assertNull(records.read(snap.key))
+        reject{store.verifyInstalled(snap.key,verifier,context,true)}
+        File(target,"receipt.json").writeText("{}")
+        reject{store.verifyInstalled(snap.key,verifier,context,true)}
+    }
+
+    @Test fun parsedDocumentCopiesCannotMutateRetainedTreeAndSnapshotCopyUsesNewRaw(){
+        val document=ThemeJsonDocument.parse("""{"outer":{"items":[{"x":1}]}}""")
+        val edited=document.copyRoot().asJsonObject
+        edited.getAsJsonObject("outer").getAsJsonArray("items")[0].asJsonObject.addProperty("x",9)
+        assertEquals(1,document.copyRoot().asJsonObject.getAsJsonObject("outer")
+            .getAsJsonArray("items")[0].asJsonObject.get("x").asInt)
+        reject{ThemeJsonDocument.parse("""{"x":1,"x":2}""")}
+        val data=payload();val m=manifest(data)
+        val snap=verifier.verifyAndExtract(zip(data,m),tmp.newFolder())
+        val first=snap.documents
+        assertSame(first,snap.documents)
+        assertSame(first.global,snap.documents.global)
+        assertEquals(2,first.parsedCount)
+        val copied=snap.copy(homeJson="""{"new":true}""")
+        assertNotSame(first,copied.documents)
+        assertTrue(copied.documents.home.copyRoot().asJsonObject.get("new").asBoolean)
+        assertFalse(snap.documents.home.copyRoot().asJsonObject.has("new"))
+        // State-only callers may copy placeholder raw strings without parsing
+        // eagerly, but an actual consumer still cannot bypass strict parsing.
+        val placeholder=snap.copy(globalJson="")
+        assertEquals("",placeholder.globalJson)
+        reject{placeholder.documents}
+    }
+
+    @Test fun verifierStrictlyParsesAllPayloadDocumentsEvenWhenReceiptAllowsFastRead(){
+        val base=tmp.newFolder();val store=ThemeLocalStore(base)
+        val context=ThemeValidationContext(7,1000,trustProfile="debug",officialKeySha256=null,testKeySha256=sha(pair.public.encoded))
+        val data=payload()
+        val stage=store.createStaging();val pay=File(stage,"payload").apply{mkdir()}
+        val snap=verifier.verifyAndExtract(zip(data,manifest(data)),pay)
+        store.commitVerified(pay,snap,false)
+        store.verifyInstalled(snap.key,verifier,context,false,true)
+        var metric:ThemeVerificationMetrics?=null
+        val fast=store.verifyInstalled(snap.key,verifier,context,true){metric=it}
+        assertEquals("fast",metric?.path)
+        assertEquals(2,fast.documents.parsedCount)
+        assertEquals(2,metric?.payloadJsonParses);assertEquals(1,metric?.manifestJsonParses)
+        assertSame(fast.documents,fast.documents)
+        fast.documents.home.copyRoot().asJsonObject.addProperty("altered",true)
+        assertFalse(fast.documents.home.copyRoot().asJsonObject.has("altered"))
+        // The archive can have a valid signature and hashes, but duplicate
+        // payload object members must never survive the initial verifier parse.
+        val malformed=payload().apply{put("home.json","""{"x":1,"x":2}""".toByteArray())}
+        reject{verifier.verifyAndExtract(zip(malformed,manifest(malformed,id="justdid.malformed")),tmp.newFolder())}
+    }
 }
