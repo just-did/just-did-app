@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.zhouyp.justdid.ui.theme.NativePageTypographyScope
 
 @Composable
 fun PrivacyConsentGate(
@@ -64,7 +65,7 @@ internal fun PrivacyConsentDialog(
     onViewPolicy: () -> Unit,
     onDecline: () -> Unit,
     onAccept: () -> Unit
-) {
+) = NativePageTypographyScope {
     AlertDialog(
         onDismissRequest = {},
         title = { Text("欢迎使用 JustDid") },

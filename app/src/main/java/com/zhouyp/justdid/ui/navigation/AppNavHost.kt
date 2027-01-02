@@ -14,6 +14,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.zhouyp.justdid.ui.theme.ThemedHomeScreen
+import com.zhouyp.justdid.ui.theme.NativePageTypographyScope
 import com.zhouyp.justdid.ui.migration.MigrationScreen
 import com.zhouyp.justdid.ui.settings.SettingsScreen
 import com.zhouyp.justdid.ui.theme.management.ThemeManagementScreen
@@ -39,14 +40,14 @@ fun AppNavHost() {
             ThemedHomeScreen(navController = navController, homeEntry = homeEntry)
         }
         composable(Route.Settings.route) {
-            SettingsScreen(navController = navController)
+            NativePageTypographyScope { SettingsScreen(navController = navController) }
         }
         composable(Route.Migration.route) {
-            MigrationScreen(onBack = { navController.popBackStack() })
+            NativePageTypographyScope { MigrationScreen(onBack = { navController.popBackStack() }) }
         }
         listOf(Route.ThemeManagement,Route.ThemeInstall,Route.ThemeSelect).forEach { route ->
             composable(route.route) {
-                ThemeManagementScreen(onBack = { navController.popBackStack() })
+                NativePageTypographyScope { ThemeManagementScreen(onBack = { navController.popBackStack() }) }
             }
         }
     }
