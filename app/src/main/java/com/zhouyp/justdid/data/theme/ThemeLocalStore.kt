@@ -10,6 +10,7 @@ import java.util.UUID
 
 class ThemeLocalStore(base:File) {
     val root=File(base.canonicalFile,"themes")
+    private val validation=ThemeValidationStore(base)
     private val authorizations=File(base.canonicalFile,"theme-authorizations")
     private val versions=File(root,"versions")
     private val staging=File(root,"staging")
@@ -52,14 +53,43 @@ class ThemeLocalStore(base:File) {
         val f=authorization(key)
         if(f.exists())require(f.delete()){"Cannot revoke theme authorization"}
     }
-    fun verifyInstalled(key:ThemeKey,verifier:ThemePackageVerifier):ThemeSnapshot {
-        val snap=verifier.verifyInstalled(version(key),allowUnverified=true)
+    private fun requireAuthorization(key:ThemeKey,snap:ThemeSnapshot){
         require(snap.key==key){"Theme identity differs from directory"}
         val f=authorization(key)
         val fingerprint=requireNotNull(snap.fingerprint).encoded
         if(f.exists())require(f.isFile&&f.length()<=256&&f.readText(Charsets.UTF_8)==fingerprint){"Installed theme differs from explicitly authorized content"}
         else require(snap.verification!=ThemeVerification.UNVERIFIED){"Unverified theme has not been authorized"}
+    }
+    fun verifyInstalled(key:ThemeKey,verifier:ThemePackageVerifier,
+                        context:ThemeValidationContext?=null,allowFast:Boolean=false,
+                        recordFull:Boolean=false,metrics:(ThemeVerificationMetrics)->Unit = {}):ThemeSnapshot {
+        val receipt=validation.read(key)
+        var measured:ThemeVerificationMetrics?=null
+        val snap=try{
+            verifier.verifyInstalled(version(key),allowUnverified=true,receipt=receipt,
+                fastContext=context.takeIf{allowFast},metrics={measured=it;metrics(it)}).also{
+                requireAuthorization(key,it)
+            }
+        }catch(t:kotlinx.coroutines.CancellationException){throw t}
+        catch(t:Exception){
+            // Preserve a recognized fingerprint even after invalidation, so
+            // subsequent full verification cannot silently re-trust changed bytes.
+            if(receipt!=null)runCatching{validation.invalidate(receipt)}
+            throw t
+        }
+        if(context!=null&&recordFull&&measured?.path=="full")runCatching{recordValidation(snap,context)}
         return snap
+    }
+    fun recordValidation(snapshot:ThemeSnapshot,context:ThemeValidationContext){
+        require(version(snapshot.key).isDirectory)
+        requireAuthorization(snapshot.key,snapshot)
+        val fingerprint=requireNotNull(snapshot.fingerprint)
+        val prior=validation.read(snapshot.key)
+        require(prior==null||prior.fingerprint==fingerprint){"Theme identity differs from prior validation"}
+        validation.write(ThemeValidationReceipt(snapshot.key,fingerprint,snapshot.verification,context))
+    }
+    fun invalidateValidation(key:ThemeKey){
+        validation.read(key)?.let{validation.invalidate(it)}
     }
     // Install the payload first; until the independent authorization is persisted,
     // an unsigned directory cannot load. On failure try to remove that directory.
@@ -69,6 +99,7 @@ class ThemeLocalStore(base:File) {
         require(!unverified||authorized){"未授权安装未验证主题"}
         require(!version(snapshot.key).exists()){"Theme version already exists"}
         revoke(snapshot.key)
+        validation.remove(snapshot.key)
         val target=commit(payload,snapshot.key)
         if(unverified)try{
             val f=authorization(snapshot.key);ensure(authorizations);ensure(f.parentFile!!)
@@ -89,6 +120,8 @@ class ThemeLocalStore(base:File) {
         val trash=createStaging()
         try { Files.move(dir.toPath(),File(trash,"removed").toPath(),StandardCopyOption.ATOMIC_MOVE) }
         catch(t:Exception){clean(trash);throw t}
+        // The version no longer exists. Remove its receipt only after the rename.
+        runCatching{validation.remove(key)}
         // Rename committed; failed trash collection is retried by startup staging cleanup.
         runCatching{clean(trash)}
     }

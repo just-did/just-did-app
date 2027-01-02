@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class HomeUiState(
-    val isConnected: Boolean = true,
+    val isConnected: Boolean = false,
     val inputText: String = "",
     val isPushing: Boolean = false,
     val contentDates: List<LocalDate> = emptyList(),
@@ -74,7 +74,7 @@ class HomeViewModel @Inject constructor(
     private val dailyReportRepository: DailyReportRepository
 ) : ViewModel(), DefaultLifecycleObserver {
 
-    private val _uiState = MutableStateFlow(HomeUiState())
+    private val _uiState = MutableStateFlow(HomeUiState(isConnected = connectionRepository.isConnected.value))
     val uiState: StateFlow<HomeUiState> = _uiState
 
     private val _pushUiEvents = MutableSharedFlow<PushUiEvent>(extraBufferCapacity = 1)

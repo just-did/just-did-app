@@ -1,6 +1,8 @@
 package com.zhouyp.justdid.domain.theme
 
 import java.io.File
+import com.zhouyp.justdid.data.theme.ThemeJsonDocument
+import com.zhouyp.justdid.data.theme.ThemeParsedDocuments
 
 data class ThemeKey(val id: String, val version: Int) {
     companion object { val Builtin = ThemeKey("builtin.v1", 1) }
@@ -23,18 +25,29 @@ data class ThemeSnapshot(
     val key: ThemeKey, val manifest: ThemeManifest, val globalJson: String,
     val homeJson: String, val dayHeaderJson: String?, val entryJson: String?, val assetDir: File?,
     val verification:ThemeVerification=ThemeVerification.VERIFIED_OFFICIAL, val fingerprint:ThemeFingerprint?=null
-)
+) {
+    // Not a constructor component: data-class copy() always binds a separate
+    // synchronized lazy value to its own exact raw strings. Pure state fixtures
+    // can still hold placeholder JSON until a consumer asks for documents.
+    internal val documents:ThemeParsedDocuments by lazy(LazyThreadSafetyMode.SYNCHRONIZED){
+        ThemeParsedDocuments(ThemeJsonDocument.parse(globalJson),ThemeJsonDocument.parse(homeJson),
+            dayHeaderJson?.let{ThemeJsonDocument.parse(it)},entryJson?.let{ThemeJsonDocument.parse(it)})
+    }
+}
 enum class AppearanceMode { SYSTEM, LIGHT, DARK }
 data class InstalledTheme(val key: ThemeKey, val name: String, val displayVersion: String, val compatible: Boolean, val reason: String? = null, val verification:ThemeVerification?=null)
 enum class ThemeSelectionDecision { NO_CHANGE,CANCEL_PENDING,PREPARE }
+enum class ThemeCatalogStatus { NOT_LOADED, LOADING, READY, FAILED }
 data class ThemeRuntimeState(
     val activeSnapshot: ThemeSnapshot? = null, val pendingSnapshot: ThemeSnapshot? = null,
     val pendingKey: ThemeKey? = null, val installed: List<InstalledTheme> = emptyList(),
     val appearanceMode: AppearanceMode = AppearanceMode.SYSTEM, val message: String? = null,
     val initialized: Boolean = false,
-    val activationRevision:Long=0, val pendingRenderStarted:Boolean=false
+    val activationRevision:Long=0, val pendingRenderStarted:Boolean=false,
+    val installedCatalogStatus:ThemeCatalogStatus=if(initialized)ThemeCatalogStatus.READY else ThemeCatalogStatus.NOT_LOADED
 ) { val activeKey get() = activeSnapshot?.key ?: ThemeKey.Builtin
     val selectedKey get() = pendingKey ?: activeKey
+    val installedCatalogReady get() = installedCatalogStatus==ThemeCatalogStatus.READY
     fun selectionDecision(key:ThemeKey)=when(key){selectedKey->ThemeSelectionDecision.NO_CHANGE;activeKey->ThemeSelectionDecision.CANCEL_PENDING;else->ThemeSelectionDecision.PREPARE}
     fun matchesPending(key:ThemeKey,revision:Long)=pendingKey==key&&activationRevision==revision
     fun canCommitPending(key:ThemeKey,revision:Long)=matchesPending(key,revision)&&pendingRenderStarted

@@ -34,46 +34,77 @@ class ThemeManager @Inject constructor(@ApplicationContext private val context:C
     private val _state=MutableStateFlow(ThemeRuntimeState())
     val state=_state.asStateFlow()
     private data class Stage(val token:String,val dir:File,val snapshot:ThemeSnapshot,val alreadyInstalled:Boolean)
+    private val debugPerf get()=(context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE)!=0
+    private val packageInfo by lazy {
+        @Suppress("DEPRECATION")
+        context.packageManager.getPackageInfo(context.packageName,0)
+    }
     private val verifier by lazy {
         @Suppress("DEPRECATION")
-        val info=context.packageManager.getPackageInfo(context.packageName,0)
-        @Suppress("DEPRECATION")
-        val version=info.versionCode
+        val version=packageInfo.versionCode
         ThemePackageVerifier(ThemeTrust(::trustedKey),version,runtimeValidator::validate)
     }
+    private val validationContext by lazy {
+        fun fingerprint(id:String)=trustedKey(id)?.encoded?.let{bytes->
+            java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it.toInt() and 255)}
+        }
+        @Suppress("DEPRECATION")
+        ThemeValidationContext(packageInfo.versionCode,packageInfo.lastUpdateTime,
+            validatorRevision=2, // Strict document and explicit two-mode audit semantics.
+            trustProfile=if(debugPerf)"debug" else "release",
+            officialKeySha256=fingerprint("official-1"),testKeySha256=fingerprint("test-1"))
+    }
+    private fun perf(message:String){if(debugPerf)android.util.Log.d("ThemeStartupPerf",message)}
     private fun trustedKey(id:String):PublicKey? {
         val name=when(id){"official-1"->"official-1.der";"test-1"->if(ThemeTestTrust.permits(context))"test-1.der"else return null;else->return null}
         return runCatching{context.assets.open("theme-trust/$name").use { KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(it.readBytes())) }}.getOrNull()
     }
     private fun safeMessage(t:Throwable)=when(t){is IllegalArgumentException,is IllegalStateException->t.message?.take(160)?:"主题操作失败";else->"主题操作失败，请检查文件或存储空间"}
-    private fun verify(key:ThemeKey):ThemeSnapshot? {
-        if(key==ThemeKey.Builtin)return null
-        return store.verifyInstalled(key,verifier).also { require(it.key==key){"主题身份不一致"} }
+    private fun verify(key:ThemeKey,allowFast:Boolean=false,recordFull:Boolean=false,startupPhase:String?=null):ThemeSnapshot? {
+        if(key==ThemeKey.Builtin){startupPhase?.let{perf("$it path=builtin")};return null}
+        var measured:ThemeVerificationMetrics?=null
+        var succeeded=false
+        try{
+            return store.verifyInstalled(key,verifier,validationContext,allowFast,recordFull){measured=it}
+                .also { require(it.key==key){"主题身份不一致"};succeeded=true }
+        }finally{
+            measured?.let{m->
+                if(startupPhase!=null)perf("$startupPhase path=${m.path} elapsedMs=${m.elapsedMs} manifestMs=${m.manifestMs} signatureMs=${m.signatureMs} payloadMs=${m.payloadMs} runtimeMs=${m.runtimeMs} payloadJsonParses=${m.payloadJsonParses} manifestJsonParses=${m.manifestJsonParses} ecdsaCalls=${m.ecdsaCalls} runtimeCalls=${m.runtimeCalls} result=${if(succeeded)"ok" else "rejected"}")
+            }
+        }
     }
-    private fun listInstalled()=store.allKeys().map { key->
+    private fun listInstalled(checkCancelled:()->Unit = {})=store.allKeys().map { key->
+        checkCancelled()
         try{val snapshot=verify(key)!!;InstalledTheme(key,snapshot.manifest.name,snapshot.manifest.displayVersion,true,verification=snapshot.verification)}
+        catch(t:CancellationException){throw t}
         catch(t:Exception){InstalledTheme(key,key.id,key.version.toString(),false,safeMessage(t))}
-    }
+    }.also{checkCancelled()}
     private suspend fun doInitialize(){
         if(_state.value.initialized)return
+        val started=android.os.SystemClock.elapsedRealtime()
         var message:String?=null
         var mode=AppearanceMode.SYSTEM
         var active:ThemeSnapshot?=null
         var pendingKey:ThemeKey?=null
         var pendingSnapshot:ThemeSnapshot?=null
         try{
+            val cleanupStarted=android.os.SystemClock.elapsedRealtime()
             store.cleanupStaging()
+            val prefsStarted=android.os.SystemClock.elapsedRealtime()
             val saved=prefs.read();mode=saved.mode
-            try{active=verify(saved.active)}catch(t:CancellationException){throw t}catch(t:Exception){
+            perf("phase=prefs cleanupMs=${prefsStarted-cleanupStarted} prefsMs=${android.os.SystemClock.elapsedRealtime()-prefsStarted}")
+            try{val eligible=saved.active==saved.lastKnownGood
+                active=verify(saved.active,allowFast=eligible,recordFull=eligible,startupPhase="active")}catch(t:CancellationException){throw t}catch(t:Exception){
                 prefs.fallback();message="已恢复默认主题：${safeMessage(t)}"
             }
             if(message==null&&saved.pending!=null){
                 if(saved.pendingRenderStarted){
+                    if(saved.pending!=ThemeKey.Builtin)runCatching{store.invalidateValidation(saved.pending)}
                     prefs.fallback();active=null;message="上次首页主题渲染未完成，已恢复默认主题"
                 }else if(saved.pending==saved.active){
                     prefs.cancelPending()
                 }else try{
-                    pendingSnapshot=verify(saved.pending);pendingKey=saved.pending
+                    pendingSnapshot=verify(saved.pending,startupPhase="pending");pendingKey=saved.pending
                 }catch(t:CancellationException){throw t}catch(t:Exception){
                     prefs.cancelPending()
                     message="待确认主题无法恢复，已保留原主题：${safeMessage(t)}"
@@ -83,12 +114,32 @@ class ThemeManager @Inject constructor(@ApplicationContext private val context:C
             message="主题设置无法恢复，使用默认主题";active=null;pendingKey=null;pendingSnapshot=null
             runCatching{prefs.fallback()}
         }
-        val installed=runCatching{listInstalled()}.getOrDefault(emptyList())
+        // Startup authenticates only the persisted active/pending targets. The
+        // full inventory is deliberately deferred until the management screen opens.
         _state.value=ThemeRuntimeState(activeSnapshot=active,pendingSnapshot=pendingSnapshot,pendingKey=pendingKey,
-            appearanceMode=mode,message=message,installed=installed,initialized=true,
-            activationRevision=1,pendingRenderStarted=false)
+            appearanceMode=mode,message=message,initialized=true,
+            activationRevision=1,pendingRenderStarted=false,installedCatalogStatus=ThemeCatalogStatus.NOT_LOADED)
+        perf("initialize elapsedMs=${android.os.SystemClock.elapsedRealtime()-started} result=${if(message==null)"restored" else "fallback-or-recovery"} inventory=deferred")
     }
     suspend fun initialize()=withContext(Dispatchers.IO){mutex.withLock{doInitialize()}}
+    /** The management page owns this scan. Never run it in startup or admit a
+     * cached inventory as package authorization. All writes remain serialized
+     * by the manager mutex; cancellation cannot publish a partial inventory. */
+    suspend fun ensureInstalledCatalog()=withContext(Dispatchers.IO){mutex.withLock{
+        doInitialize()
+        if(_state.value.installedCatalogReady)return@withLock
+        val caller=currentCoroutineContext()
+        _state.update{it.copy(installedCatalogStatus=ThemeCatalogStatus.LOADING)}
+        try{
+            val all=listInstalled{caller.ensureActive()}
+            _state.update{it.copy(installed=all,installedCatalogStatus=ThemeCatalogStatus.READY)}
+        }catch(t:CancellationException){
+            _state.update{it.copy(installedCatalogStatus=ThemeCatalogStatus.NOT_LOADED)}
+            throw t
+        }catch(t:Exception){
+            _state.update{it.copy(installedCatalogStatus=ThemeCatalogStatus.FAILED)}
+        }
+    }}
     private data class BatchStage(val token:String,val items:List<BatchThemeItem>,val stages:Map<Int,Stage>)
     private var batch:BatchStage?=null
     private class Preparation(val token:String,val job:Job) {
@@ -203,7 +254,12 @@ class ThemeManager @Inject constructor(@ApplicationContext private val context:C
                     require(snap.fingerprint==s.snapshot.fingerprint&&snap.verification==s.snapshot.verification){"主题内容已变化"}
                     val existing=store.version(snap.key).exists()
                     if(existing)require(verify(snap.key)?.fingerprint==snap.fingerprint){"同一主题版本内容不同"}
-                    else store.commitVerified(File(s.dir,"payload"),snap,i in permittedIndices)
+                    else {
+                        store.commitVerified(File(s.dir,"payload"),snap,i in permittedIndices)
+                        // Receipt is optional optimization only; failed write cannot
+                        // grant authorization or undo a successful installed payload.
+                        runCatching{store.recordValidation(snap,validationContext)}
+                    }
                     results[i]=results[i].copy(status=if(existing)BatchThemeStatus.ALREADY_INSTALLED else BatchThemeStatus.INSTALLED)
                 }catch(t:kotlinx.coroutines.CancellationException){throw t}
                 catch(t:Exception){results[i]=results[i].copy(status=BatchThemeStatus.ERROR,message=safeMessage(t))}
@@ -216,7 +272,7 @@ class ThemeManager @Inject constructor(@ApplicationContext private val context:C
             results.filter{it.status==BatchThemeStatus.INSTALLED}.mapNotNull{it.manifest}.forEach{m->
                 if(known.none{it.key==m.key})known+=InstalledTheme(m.key,m.name,m.displayVersion,true,verification=results.firstOrNull{it.manifest?.key==m.key&&it.status==BatchThemeStatus.INSTALLED}?.verification)
             }
-            _state.value=_state.value.copy(installed=listed.getOrElse{known},message=if(listed.isFailure)"部分列表刷新失败，已保留安装结果，重启应用后可重新检查列表" else _state.value.message)
+            _state.value=_state.value.copy(installed=listed.getOrElse{known},installedCatalogStatus=if(listed.isSuccess)ThemeCatalogStatus.READY else ThemeCatalogStatus.FAILED,message=if(listed.isFailure)"部分列表刷新失败，已保留安装结果，重启应用后可重新检查列表" else _state.value.message)
         }
     }}
     suspend fun cancelBatch(token:String)=withContext(Dispatchers.IO){
@@ -236,7 +292,10 @@ class ThemeManager @Inject constructor(@ApplicationContext private val context:C
             return@withLock
         }
         val snapshot=try{verify(key)}catch(t:Exception){
-            _state.value=old.copy(installed=runCatching{listInstalled()}.getOrDefault(old.installed),message="主题预检失败，已保留当前主题")
+            val listed=if(old.installedCatalogReady)runCatching{listInstalled()} else null
+            _state.value=old.copy(installed=listed?.getOrElse{old.installed}?:old.installed,
+                installedCatalogStatus=if(listed?.isFailure==true)ThemeCatalogStatus.FAILED else old.installedCatalogStatus,
+                message="主题预检失败，已保留当前主题")
             throw IllegalStateException("主题预检失败，已保留当前主题：${safeMessage(t)}")
         }
         withContext(NonCancellable){prefs.pending(key)
@@ -260,7 +319,8 @@ class ThemeManager @Inject constructor(@ApplicationContext private val context:C
     suspend fun markHealthy(key:ThemeKey,revision:Long)=withContext(Dispatchers.IO){mutex.withLock{
         val state=_state.value
         if(!state.canCommitPending(key,revision))return@withLock
-        withContext(NonCancellable){try{prefs.activate(key);_state.value=state.copy(activeSnapshot=state.pendingSnapshot,pendingSnapshot=null,pendingKey=null,pendingRenderStarted=false,message="已切换主题")}
+        withContext(NonCancellable){try{prefs.activate(key);_state.value=state.copy(activeSnapshot=state.pendingSnapshot,pendingSnapshot=null,pendingKey=null,pendingRenderStarted=false,message="已切换主题")
+            state.pendingSnapshot?.let{runCatching{store.recordValidation(it,validationContext)}}}
         catch(t:Exception){runCatching{prefs.fallback()};_state.value=state.copy(activeSnapshot=null,pendingSnapshot=null,pendingKey=null,pendingRenderStarted=false,
             activationRevision=state.activationRevision+1,message="无法保存主题设置，已恢复默认")}
     }}}
@@ -284,7 +344,9 @@ class ThemeManager @Inject constructor(@ApplicationContext private val context:C
             }
             return@withLock
         }
-        withContext(NonCancellable){runCatching{prefs.fallback()}
+        withContext(NonCancellable){
+        if(key!=ThemeKey.Builtin)runCatching{store.invalidateValidation(key)}
+        runCatching{prefs.fallback()}
         _state.value=state.copy(activeSnapshot=null,pendingSnapshot=null,pendingKey=null,pendingRenderStarted=false,activationRevision=state.activationRevision+1,
             installed=state.installed.map { if(it.key==key)it.copy(reason=diagnostic)else it },
             message="$diagnostic，已恢复默认主题")
@@ -293,7 +355,10 @@ class ThemeManager @Inject constructor(@ApplicationContext private val context:C
         doInitialize();val state=_state.value
         require(state.canRemove(key)){"先切换到其他主题"}
         withContext(NonCancellable){store.remove(key);prefs.removed(key)
-        _state.value=state.copy(installed=listInstalled(),message="已卸载")}
+        val listed=runCatching{listInstalled()}
+        _state.value=state.copy(installed=listed.getOrElse{state.installed.filterNot{it.key==key}},
+            installedCatalogStatus=if(listed.isSuccess)ThemeCatalogStatus.READY else ThemeCatalogStatus.FAILED,
+            message=if(listed.isSuccess)"已卸载" else "已卸载，主题列表刷新失败，请重试加载")}
     }}
     suspend fun setAppearanceMode(mode:AppearanceMode)=withContext(Dispatchers.IO){mutex.withLock{
         doInitialize();val old=_state.value

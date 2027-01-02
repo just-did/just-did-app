@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
-import com.zhouyp.justdid.data.theme.StrictJson
+import com.zhouyp.justdid.data.theme.ThemeJsonDocument
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.pow
@@ -156,14 +156,28 @@ internal fun resolveJustDidTokens(colors:ColorScheme,declared:Map<String,Int> = 
         fun shape(k:String,def:Int)=RoundedCornerShape((o.get(k)?.let{dimension(value(it,"dimension"),0.0,32.0)}?:def.toDouble()).dp)
         return Shapes(small=shape("small",8),medium=shape("medium",12),large=shape("large",16))
     }
-    fun resolve(raw:String,dark:Boolean):ResolvedTheme{
-        val root=obj(StrictJson.parse(raw));allowed(root,setOf("color","typography","shape","spacing","elevation"))
+    /** Legacy/raw validation entry retains the full two-mode audit. */
+    fun resolve(raw:String,dark:Boolean):ResolvedTheme=resolveBoth(ThemeJsonDocument.parse(raw)).let{if(dark)it.second else it.first}
+
+    /** Compose only the requested mode of an already authenticated theme document.
+     * Installation / selection / receipt migration must call resolveBoth instead. */
+    fun resolveCurrent(document:ThemeJsonDocument,dark:Boolean):ResolvedTheme=resolveModes(document,listOf(dark)).single()
+    fun resolveBoth(document:ThemeJsonDocument):Pair<ResolvedTheme,ResolvedTheme>{
+        val modes=resolveModes(document,listOf(false,true));return modes[0] to modes[1]
+    }
+    private fun resolveModes(document:ThemeJsonDocument,modes:List<Boolean>):List<ResolvedTheme>{
+        // Detached tree; no mutable child can escape back into verified content.
+        val root=obj(document.copyRoot());allowed(root,setOf("color","typography","shape","spacing","elevation"))
         val all=obj(root.get("color"));allowed(all,setOf(typeKey,"light","dark"));require(text(all.get(typeKey))=="color")
-        val l=colors(obj(all.get("light")),false);val d=colors(obj(all.get("dark")),true)
+        require(all.has("light")&&all.has("dark")){"Both appearance palettes must be declared"}
         for(key in listOf("spacing","elevation"))root.get(key)?.let{
             val o=obj(it);allowed(o,setOf("small","medium","large",typeKey));o.entrySet().filter{e->e.key!=typeKey}.forEach{e->dimension(value(e.value,"dimension"),0.0,32.0)}
         }
-        val chosen=if(dark)d else l
-        return ResolvedTheme(chosen.first,typography(root.get("typography")?.let{obj(it)}),shapes(root.get("shape")?.let{obj(it)}),chosen.second)
+        val typography=typography(root.get("typography")?.let{obj(it)})
+        val shapes=shapes(root.get("shape")?.let{obj(it)})
+        return modes.map{dark->
+            val chosen=colors(obj(all.get(if(dark)"dark" else "light")),dark)
+            ResolvedTheme(chosen.first,typography,shapes,chosen.second)
+        }
     }
 }

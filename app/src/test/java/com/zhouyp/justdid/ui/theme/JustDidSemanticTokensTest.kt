@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
+import com.zhouyp.justdid.data.theme.ThemeJsonDocument
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -76,4 +77,22 @@ class JustDidSemanticTokensTest {
         assertNotEquals(Color.White,theme.tokens.focus)
         assertNotEquals(Color.White,theme.tokens.link)
     }
+    @Test fun currentAppearanceDoesNotResolveInactivePaletteButFullAuditStillRejectsIt(){
+        val valid=ThemeJsonDocument.parse(json())
+        val (light,dark)=resolver.resolveBoth(valid)
+        fun same(expected:ResolvedTheme,actual:ResolvedTheme){
+            assertEquals(expected.colors.background.toArgb(),actual.colors.background.toArgb())
+            assertEquals(expected.colors.primary.toArgb(),actual.colors.primary.toArgb())
+            assertEquals(expected.tokens,actual.tokens)
+            assertEquals(expected.typography.bodyMedium,actual.typography.bodyMedium)
+        }
+        same(light,resolver.resolveCurrent(valid,false))
+        same(dark,resolver.resolveCurrent(valid,true))
+        val invalidNight=mode(true).apply{add("pending",token(0xffee22))}
+        val doc=ThemeJsonDocument.parse(json(mode(false),invalidNight))
+        same(light,resolver.resolveCurrent(doc,false))
+        assertTrue(runCatching{resolver.resolveCurrent(doc,true)}.isFailure)
+        assertTrue(runCatching{resolver.resolveBoth(doc)}.isFailure)
+    }
+
 }

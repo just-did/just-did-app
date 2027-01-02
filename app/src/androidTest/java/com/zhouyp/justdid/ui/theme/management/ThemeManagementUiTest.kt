@@ -270,4 +270,34 @@ class ThemeManagementUiTest {
         compose.onNode(hasTestTag("theme-version-current") and hasAnyAncestor(selectedRow)).assertExists()
     }
 
+
+    @Test fun lazyCatalogNeverShowsUnverifiedEmptyListOrEnablesOperationsUntilReady(){
+        val state=mutableStateOf(ThemeRuntimeState(initialized=true,
+            installedCatalogStatus=ThemeCatalogStatus.NOT_LOADED))
+        var chosen=0;var switched=0;var removed=0;var mode=0;var retried=0;var back=0
+        compose.setContent { MaterialTheme {
+            ThemeManagementContent(state.value,false,null,null,{back++},{chosen++},{},{},
+                {switched++},{removed++},{mode++},onRetryCatalog={retried++})
+        }}
+        compose.onNodeWithTag("theme-catalog-loading").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("还没有安装的独立主题。").assertDoesNotExist()
+        compose.onNodeWithTag("theme-import-action").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("theme-mode-DARK").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("内置默认主题").assertDoesNotExist()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.runOnIdle{
+            assertEquals(1,back)
+            assertEquals(0,chosen+switched+removed+mode)
+            state.value=state.value.copy(installedCatalogStatus=ThemeCatalogStatus.LOADING)
+        }
+        compose.onNodeWithTag("theme-catalog-loading").assertExists()
+        compose.onNodeWithText("还没有安装的独立主题。").assertDoesNotExist()
+        compose.runOnIdle{state.value=state.value.copy(installedCatalogStatus=ThemeCatalogStatus.FAILED)}
+        compose.onNodeWithTag("theme-catalog-failed").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("theme-catalog-retry").performScrollTo().performClick()
+        compose.runOnIdle{assertEquals(1,retried);state.value=state.value.copy(installedCatalogStatus=ThemeCatalogStatus.READY)}
+        compose.onNodeWithText("还没有安装的独立主题。").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("theme-import-action").performScrollTo().assertIsEnabled().performClick()
+        compose.runOnIdle{assertEquals(1,chosen)}
+    }
 }

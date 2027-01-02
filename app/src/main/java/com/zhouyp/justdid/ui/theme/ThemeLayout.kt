@@ -4,19 +4,20 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
-import com.zhouyp.justdid.data.theme.StrictJson
+import com.zhouyp.justdid.data.theme.ThemeJsonDocument
 import com.zhouyp.justdid.ui.home.HomeSlot
 import com.yandex.div.data.DivParsingEnvironment
 import com.yandex.div.json.ParsingErrorLogger
 import com.yandex.div.json.expressions.Expression
 import com.yandex.div2.*
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 import kotlin.math.roundToInt
 
 internal enum class LayoutScope { HOME, DAY, ENTRY }
-internal data class CheckedLayout(val raw:String,val scope:LayoutScope,val week:Boolean,val refs:Set<String>,val visualV2:Boolean=false)
+internal data class CheckedLayout(val document:ThemeJsonDocument,val scope:LayoutScope,val week:Boolean,val refs:Set<String>,val visualV2:Boolean=false)
 internal data class ThemeTextRoleStyle(val fontFamily:String,val fontWeight:Int,val lineHeight:Int,val letterSpacing:Double)
 internal fun themeTextRoleStyles(resolved:ResolvedTheme):Map<String,ThemeTextRoleStyle>{
     fun role(style:androidx.compose.ui.text.TextStyle):ThemeTextRoleStyle {
@@ -51,26 +52,51 @@ internal object ThemeLayout {
     private val requiredEntryFields=setOf("jd_entry_text","jd_entry_time","jd_entry_status","jd_entry_sync_label","jd_entry_group_time","jd_entry_group_sync_label")
     private val protectedContentFields=requiredDayFields+requiredEntryFields+setOf("jd_day_record_count_label","jd_day_empty_text")
     private val entryRadiusKeys=setOf("jd_entry_day_top_radius","jd_entry_day_bottom_radius")
-    internal fun localColors(homeJson:String,dark:Boolean):Map<String,Any> {
-        val style=StrictJson.parse(homeJson).asJsonObject.get("jd_style")?.let{obj(it)} ?: return emptyMap()
+    internal fun localColors(homeJson:String,dark:Boolean):Map<String,Any> =
+        localColors(ThemeJsonDocument.parse(homeJson),dark)
+
+    internal fun declaredLocalColorKeys(document:ThemeJsonDocument):Set<String> =
+        localColorPairs(obj(document.copyRoot())).keys
+
+    /** Validate declaration shape regardless of appearance. Resolving a single
+     * approved mode need not examine the other mode's color values or contrast. */
+    private fun localColorPairs(root:JsonObject):Map<String,Pair<String,String>> {
+        val style=root.get("jd_style")?.let{obj(it)} ?: return emptyMap()
         keys(style,setOf("colors","topbar","feed","composer","week"))
         val colors=style.get("colors")?.let{obj(it)}?:return emptyMap()
         require(colors.size()<=32){"Too many theme-local colors"}
-        val resolved=colors.entrySet().associate{(name,value)->
+        val pairs=colors.entrySet().associate{(name,value)->
             require(localColorName.matches(name)){"Invalid theme-local color name"}
             val pair=obj(value);keys(pair,setOf("light","dark"))
-            val light=str(pair.get("light"));val night=str(pair.get("dark"))
-            fixedColor(light);fixedColor(night)
-            name to (if(dark)night else light)
+            name to (str(pair.get("light")) to str(pair.get("dark")))
         }
+        for(prefix in listOf("jd_local_day_today","jd_local_day_history","jd_local_entry_pending","jd_local_entry_synced")){
+            val bg=pairs.containsKey(prefix+"_bg")
+            val fg=pairs.containsKey(prefix+"_fg")
+            require(bg==fg){"Local day/entry foreground and background must be paired: "+prefix}
+            if(prefix.startsWith("jd_local_day_")&&pairs.containsKey(prefix+"_bg_end"))
+                require(bg&&fg){"Gradient end requires paired day background and foreground: "+prefix}
+        }
+        return pairs
+    }
+
+    internal fun localColors(document:ThemeJsonDocument,dark:Boolean,auditBothValues:Boolean=true):Map<String,Any> =
+        resolveLocalColors(localColorPairs(obj(document.copyRoot())),dark,auditBothValues)
+
+    private fun resolveLocalColors(pairs:Map<String,Pair<String,String>>,dark:Boolean,auditBothValues:Boolean):Map<String,Any> {
+        val resolved=pairs.mapValues{(_,pair)->
+            if(auditBothValues){fixedColor(pair.first);fixedColor(pair.second)}
+            else fixedColor(if(dark)pair.second else pair.first)
+            if(dark)pair.second else pair.first
+        }
+        val resolver=DtcgResolver()
         for(prefix in listOf("jd_local_day_today","jd_local_day_history","jd_local_entry_pending","jd_local_entry_synced")){
             val bg=resolved[prefix+"_bg"]
             val fg=resolved[prefix+"_fg"]
-            require((bg==null)==(fg==null)){"Local day/entry foreground and background must be paired: "+prefix}
-            if(bg!=null&&fg!=null)require(DtcgResolver().contrast(fixedColor(bg),fixedColor(fg))>=4.5){"Local day/entry pair contrast is too low: "+prefix}
+            if(bg!=null&&fg!=null)require(resolver.contrast(fixedColor(bg),fixedColor(fg))>=4.5){"Local day/entry pair contrast is too low: "+prefix}
             if(prefix.startsWith("jd_local_day_"))resolved[prefix+"_bg_end"]?.let{end->
                 require(bg!=null&&fg!=null){"Gradient end requires paired day background and foreground: "+prefix}
-                require(DtcgResolver().contrast(fixedColor(end),fixedColor(fg))>=4.5){"Local day gradient end contrast is too low: "+prefix}
+                require(resolver.contrast(fixedColor(end),fixedColor(fg))>=4.5){"Local day gradient end contrast is too low: "+prefix}
             }
         }
         return resolved
@@ -120,13 +146,23 @@ internal object ThemeLayout {
         require(opts.outMimeType=="image/png"||opts.outMimeType=="image/webp"){"主题图片格式不支持"}
         return file
     }
-    fun check(raw:String,scope:LayoutScope,assetDir:File?,visualV2:Boolean=false,localColorKeys:Set<String> = emptySet()):CheckedLayout {
-        val root=obj(StrictJson.parse(raw))
+    fun check(raw:String,scope:LayoutScope,assetDir:File?,visualV2:Boolean=false,localColorKeys:Set<String> = emptySet(),
+              auditBothLocalColors:Boolean=true):CheckedLayout =
+        check(ThemeJsonDocument.parse(raw),scope,assetDir,visualV2,localColorKeys,auditBothLocalColors)
+
+    fun check(document:ThemeJsonDocument,scope:LayoutScope,assetDir:File?,visualV2:Boolean=false,
+              localColorKeys:Set<String> = emptySet(),auditBothLocalColors:Boolean=true):CheckedLayout {
+        val root=obj(document.copyRoot())
         keys(root,if(visualV2&&scope==LayoutScope.HOME)setOf("card","jd_style") else setOf("card"))
         require(localColorKeys.all(localColorName::matches)&&localColorKeys.size<=32)
         if(root.has("jd_style")){
             require(visualV2&&scope==LayoutScope.HOME)
-            require(localColors(raw,false).keys==localColorKeys&&localColors(raw,true).keys==localColorKeys)
+            val pairs=localColorPairs(root)
+            require(pairs.keys==localColorKeys)
+            if(auditBothLocalColors){
+                resolveLocalColors(pairs,false,true)
+                resolveLocalColors(pairs,true,true)
+            }
         }
         val card=obj(root.get("card"));keys(card,setOf("log_id","states"))
         require(str(card.get("log_id")).matches(Regex("[a-zA-Z0-9_.-]{1,80}")))
@@ -312,7 +348,7 @@ internal object ThemeLayout {
                 require(used["jd_entry_text"]==1&&(normal||group)){"Diary text and either the normal or group time/status must each appear once"}
             }
         }
-        return CheckedLayout(raw,scope,HomeSlot.WEEK.id in slots,refs,visualV2).also {
+        return CheckedLayout(document,scope,HomeSlot.WEEK.id in slots,java.util.Collections.unmodifiableSet(LinkedHashSet(refs)),visualV2).also {
             if(scope!=LayoutScope.HOME) checkContentWidth(it,320)
         }
     }
@@ -323,7 +359,7 @@ internal object ThemeLayout {
     internal fun checkContentWidth(layout:CheckedLayout,availableDp:Int){
         if(layout.scope==LayoutScope.HOME)return
         require(availableDp in 100..320){"Diary viewport too narrow"}
-        val root=StrictJson.parse(layout.raw).asJsonObject.getAsJsonObject("card")
+        val root=layout.document.copyRoot().asJsonObject.getAsJsonObject("card")
             .getAsJsonArray("states")[0].asJsonObject.getAsJsonObject("div")
         fun children(o:JsonObject)=o.getAsJsonArray("items")?.map{it.asJsonObject}.orEmpty()
         fun side(o:JsonObject,key:String)=o.getAsJsonObject(key)?.let{it.get("left")?.asInt.orZero()+it.get("right")?.asInt.orZero()}?:0
@@ -387,7 +423,7 @@ internal object ThemeLayout {
         entryInsetLeft:Int,entryGapBottom:Int,markerDiamond:Boolean,markerSize:Int,markerX:Int,markerY:Int,dayCutTopRight:Int){
         require(entryCutTopRight in 0..12&&entryCutBottomLeft in 0..12&&dayCutTopRight in 0..12)
         require(entryInsetLeft in 0..24&&entryGapBottom in 0..16&&markerSize in 4..12&&markerX in 0..100&&markerY in 4..40)
-        fun root(layout:CheckedLayout):JsonObject=StrictJson.parse(layout.raw).asJsonObject
+        fun root(layout:CheckedLayout):JsonObject=layout.document.copyRoot().asJsonObject
             .getAsJsonObject("card").getAsJsonArray("states")[0].asJsonObject.getAsJsonObject("div")
         fun pad(o:JsonObject,side:String):Int=o.getAsJsonObject("paddings")?.get(side)?.asInt?:0
         fun fullCard(o:JsonObject):Boolean=o.get("type")?.asString=="container"&&
@@ -468,14 +504,14 @@ internal object ThemeLayout {
         return if(opaque.isEmpty())parent else opaque.distinct()
     }
     internal fun rootBackgroundCandidates(layout:CheckedLayout,bindings:Map<String,Any>,parent:List<Int>?):List<Int>?{
-        val div=StrictJson.parse(layout.raw).asJsonObject.getAsJsonObject("card").getAsJsonArray("states")[0].asJsonObject.getAsJsonObject("div")
+        val div=layout.document.copyRoot().asJsonObject.getAsJsonObject("card").getAsJsonArray("states")[0].asJsonObject.getAsJsonObject("div")
         return backgroundCandidates(div,bindings,parent)
     }
     fun checkContrast(layout:CheckedLayout,bindings:Map<String,Any>,background:Int,ratio:(Int,Int)->Double)=
         checkContrast(layout,bindings,listOf(background),ratio)
     /** Inherited colors are resolved from the actual host feed, not the global palette. */
     fun checkContrast(layout:CheckedLayout,bindings:Map<String,Any>,inherited:List<Int>?,ratio:(Int,Int)->Double){
-        val div=StrictJson.parse(layout.raw).asJsonObject.getAsJsonObject("card").getAsJsonArray("states")[0].asJsonObject.getAsJsonObject("div")
+        val div=layout.document.copyRoot().asJsonObject.getAsJsonObject("card").getAsJsonArray("states")[0].asJsonObject.getAsJsonObject("div")
         fun walk(o:JsonObject,parent:List<Int>?,narrow:Boolean){
             val backgrounds=backgroundCandidates(o,bindings,parent)
             val width=o.getAsJsonObject("width")
@@ -507,8 +543,34 @@ internal object ThemeLayout {
             for(byte in hash){val value=byte.toInt() and 0xff;append(HEX[value ushr 4]);append(HEX[value and 15])}
         }
     }
+    /** Convert the already strict-parsed tree to a fresh Android JSON model.
+     * Match JSONObject(raw)'s primitive representation without a second parse.
+     * No mutable JsonObject/JSONObject is ever shared across rendered cards. */
+    internal fun toDivJson(element:JsonElement):Any = when {
+        element.isJsonNull -> JSONObject.NULL
+        element.isJsonObject -> JSONObject().also{result->
+            element.asJsonObject.entrySet().forEach{(key,value)->result.put(key,toDivJson(value))}
+        }
+        element.isJsonArray -> JSONArray().also{result->
+            element.asJsonArray.forEach{result.put(toDivJson(it))}
+        }
+        else -> {
+            val value=element.asJsonPrimitive
+            when {
+                value.isString -> value.asString
+                value.isBoolean -> value.asBoolean
+                else -> {
+                    val token=value.asString
+                    val integral=if(token.none{it=='.'||it=='e'||it=='E'})token.toLongOrNull()else null
+                    if(integral!=null){
+                        if(integral in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong())integral.toInt() else integral
+                    } else value.asDouble.also{require(it.isFinite()){"Invalid DivKit numeric value"}}
+                }
+            }
+        }
+    }
     private fun parse(layout:CheckedLayout,logId:String,assetDir:File?,boundKey:String?,boundDate:String?,roleFamilies:Map<String,String>,roleStyles:Map<String,ThemeTextRoleStyle>):DivData{
-        val card=JSONObject(layout.raw).getJSONObject("card")
+        val card=toDivJson(layout.document.copyRoot().asJsonObject.getAsJsonObject("card")) as JSONObject
         card.put("log_id",logId)
         fun rewrite(o:JSONObject){
             if(o.optString("type")=="text"){

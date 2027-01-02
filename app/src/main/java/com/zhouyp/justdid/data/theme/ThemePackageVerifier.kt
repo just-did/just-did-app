@@ -106,18 +106,22 @@ class ThemePackageVerifier(
         }
         return ThemeManifest(integer("schemaVersion"),integer("homeContractVersion"),str(obj,"globalFormat"),id,str(obj,"name",100),str(obj,"author",100),integer("version"),str(obj,"displayVersion",64),integer("minAppVersionCode"),integer("minRendererVersion"),caps.toSet(),global,home,diary,preview,str(obj,"keyId",80),files)
     }
-    private fun validatedManifest(manifest:ByteArray,sig:ByteArray?,allowUnverified:Boolean):Pair<ThemeManifest,ThemeVerification> {
-        val m=parseManifest(manifest)
-        ThemeCompatibility.validate(m,appVersionCode)
+    private fun classifyManifest(m:ThemeManifest,manifest:ByteArray,sig:ByteArray?,allowUnverified:Boolean,onEcdsa:()->Unit = {}):ThemeVerification {
         val verified=sig!=null && sig.size in 8..144 && m.keyId in setOf("official-1","test-1") && runCatching {
             val pk=trust.publicKey(m.keyId) as? ECPublicKey ?: return@runCatching false
             val p256=AlgorithmParameters.getInstance("EC").apply { init(ECGenParameterSpec("secp256r1")) }.getParameterSpec(ECParameterSpec::class.java)
             if(pk.params.curve!=p256.curve||pk.params.generator!=p256.generator||pk.params.order!=p256.order||pk.params.cofactor!=p256.cofactor)return@runCatching false
+            onEcdsa()
             Signature.getInstance("SHA256withECDSA").run { initVerify(pk);update(manifest);verify(sig) }
         }.getOrDefault(false)
         val classification=if(!verified) ThemeVerification.UNVERIFIED else if(m.keyId=="official-1")ThemeVerification.VERIFIED_OFFICIAL else ThemeVerification.VERIFIED_TEST
         require(allowUnverified||classification!=ThemeVerification.UNVERIFIED){"Theme signature is not verified"}
-        return m to classification
+        return classification
+    }
+    private fun validatedManifest(manifest:ByteArray,sig:ByteArray?,allowUnverified:Boolean):Pair<ThemeManifest,ThemeVerification> {
+        val m=parseManifest(manifest)
+        ThemeCompatibility.validate(m,appVersionCode)
+        return m to classifyManifest(m,manifest,sig,allowUnverified)
     }
     /** ZIP central/local headers checked before any extraction; no directories, links, encryption, ZIP64 or split archives. */
     private fun centralNames(b:ByteArray):Set<String> {
@@ -212,29 +216,85 @@ class ThemePackageVerifier(
             return verifyInstalled(destination,allowUnverified)
         }
     }
-    fun verifyInstalled(directory:File,allowUnverified:Boolean=false):ThemeSnapshot {
+    fun verifyInstalled(directory:File,allowUnverified:Boolean=false,
+                        receipt:ThemeValidationReceipt?=null,fastContext:ThemeValidationContext?=null,
+                        metrics:(ThemeVerificationMetrics)->Unit = {}):ThemeSnapshot {
+        val started=System.nanoTime()
+        var path="full";var ecdsa=0;var runtime=0
+        var payloadJsonParses=0;var manifestJsonParses=0
+        val phaseNs=LongArray(4);var phase=0;var phaseStarted=started
+        fun finishPhase(next:Int){
+            val now=System.nanoTime()
+            if(phase in phaseNs.indices)phaseNs[phase]+=now-phaseStarted
+            phase=next;phaseStarted=now
+        }
+        try{
         require(directory.isDirectory&&directory.absoluteFile.toPath().normalize().toFile()==directory.canonicalFile){"安装目录非法"}
         fun limited(path:String,max:Long):ByteArray=file(directory,path).let {
-            require(it.isFile&&it.length() in 0..max);it.readBytes()
+            require(it.isFile&&it.length() in 0..max)
+            it.inputStream().use{stream->
+                val out=java.io.ByteArrayOutputStream(); val buf=ByteArray(8192);var count=0L
+                while(true){val n=stream.read(buf);if(n<0)break;count+=n;require(count<=max);out.write(buf,0,n)}
+                out.toByteArray()
+            }
         }
         val manifest=limited("manifest.json",StrictJson.MAX_BYTES.toLong())
         val sigFile=file(directory,"manifest.sig")
         val sig=if(sigFile.exists())limited("manifest.sig",144) else null
-        val (m,classification)=validatedManifest(manifest,sig,allowUnverified)
+        val fingerprint=ThemeFingerprint(sha(manifest),sig?.let(::sha))
+        manifestJsonParses++
+        val m=parseManifest(manifest)
+        ThemeCompatibility.validate(m,appVersionCode)
+        // A recognized receipt pins the original manifest/signature even across
+        // app upgrades or invalidation. Do not silently bless another version's bytes.
+        if(receipt!=null)require(receipt.key==m.key&&receipt.fingerprint==fingerprint){"已安装主题与原验证内容不同"}
+        val fast=receipt!=null&&!receipt.invalidated&&fastContext!=null&&receipt.context==fastContext&&when(receipt.verification){
+            ThemeVerification.VERIFIED_OFFICIAL->m.keyId=="official-1"&&sig!=null&&fastContext.officialKeySha256!=null
+            ThemeVerification.VERIFIED_TEST->m.keyId=="test-1"&&sig!=null&&fastContext.testKeySha256!=null&&fastContext.trustProfile=="debug"
+            ThemeVerification.UNVERIFIED->allowUnverified
+        }
+        finishPhase(1) // manifest, exact fingerprint and compatibility
+        val classification=if(fast){path="fast";requireNotNull(receipt).verification}
+            else classifyManifest(m,manifest,sig,allowUnverified){ecdsa++}
+        require(allowUnverified||classification!=ThemeVerification.UNVERIFIED)
+        finishPhase(2) // signature classification (skipped on fast path)
         val names=linkedSetOf<String>(); var total=0L;var directoryCount=0
         fun walk(parent:File, prefix:String,depth:Int){
             require(depth<=20&&++directoryCount<=MAX_FILES)
             for(child in parent.listFiles()?:error("读取主题失败")){
-                val path=if(prefix.isEmpty())child.name else "$prefix/${child.name}"
-                require(file(directory,path)==child.absoluteFile)
-                if(child.isDirectory){walk(child,path,depth+1);require(child.list()?.isNotEmpty()==true)}
-                else {require(child.isFile);total+=child.length();require(total<=MAX_EXPANDED&&names.size<MAX_FILES);names.add(path)}
+                val relative=if(prefix.isEmpty())child.name else "$prefix/${child.name}"
+                require(file(directory,relative)==child.absoluteFile)
+                if(child.isDirectory){walk(child,relative,depth+1);require(child.list()?.isNotEmpty()==true)}
+                else {require(child.isFile);total+=child.length();require(total<=MAX_EXPANDED&&names.size<MAX_FILES);names.add(relative)}
             }
         }
         walk(directory,"",0)
         require(names==m.files.map{it.path}.toSet()+setOf("manifest.json")+listOfNotNull("manifest.sig".takeIf{sig!=null}))
-        for(f in m.files){val actual=file(directory,f.path);require(actual.length()==f.bytes&&fileDigest(actual)==f.sha256){"主题文件损坏"}}
-        fun json(path:String):String=StrictJson.decode(limited(path,StrictJson.MAX_BYTES.toLong())).also { StrictJson.parse(it) }
-        return ThemeSnapshot(m.key,m,json(m.global),json(m.home),m.diaryTemplates?.dayHeader?.let(::json),m.diaryTemplates?.entry?.let(::json),File(directory,"assets").takeIf{it.isDirectory},classification,ThemeFingerprint(sha(manifest),sig?.let(::sha))).also(validator)
+        val jsonContents=mutableMapOf<String,String>()
+        for(f in m.files){
+            val actual=file(directory,f.path);require(actual.length()==f.bytes){"主题文件损坏"}
+            if(!f.path.startsWith("assets/")){
+                val bytes=limited(f.path,StrictJson.MAX_BYTES.toLong())
+                require(bytes.size.toLong()==f.bytes&&sha(bytes)==f.sha256){"主题文件损坏"}
+                jsonContents[f.path]=StrictJson.decode(bytes)
+            }else require(fileDigest(actual)==f.sha256){"主题文件损坏"}
+        }
+        val snapshot=ThemeSnapshot(m.key,m,jsonContents.getValue(m.global),jsonContents.getValue(m.home),
+            m.diaryTemplates?.dayHeader?.let(jsonContents::getValue),m.diaryTemplates?.entry?.let(jsonContents::getValue),
+            File(directory,"assets").takeIf{it.isDirectory},classification,fingerprint)
+        // Every declaration-backed JSON must be strictly parsed before this
+        // snapshot leaves the verifier, even on a receipt-eligible fast read.
+        // Subsequent validation/rendering obtains isolated deep copies.
+        payloadJsonParses=snapshot.documents.parsedCount
+        check(payloadJsonParses==jsonContents.size)
+        finishPhase(3) // member closure, reads, hashes, JSON decoding and strict parsing
+        if(!fast){runtime++;validator(snapshot)}
+        return snapshot
+        }finally{
+            finishPhase(4)
+            metrics(ThemeVerificationMetrics(path,ecdsa,runtime,(System.nanoTime()-started)/1_000_000L,
+                phaseNs[0]/1_000_000L,phaseNs[1]/1_000_000L,phaseNs[2]/1_000_000L,phaseNs[3]/1_000_000L,
+                payloadJsonParses=payloadJsonParses,manifestJsonParses=manifestJsonParses))
+        }
     }
 }

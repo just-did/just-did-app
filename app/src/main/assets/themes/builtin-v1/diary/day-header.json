@@ -78,14 +78,8 @@
               }
             },
             {
-              "type": "text",
-              "text": "@{jd_day_empty_text}",
-              "text_color": "@{jd_local_sub}",
-              "font_size": 14,
-              "font_size_unit": "sp",
-              "font_weight": "regular",
-              "font_family": "sans-serif",
-              "text_alignment_horizontal": "left",
+              "type": "container",
+              "orientation": "vertical",
               "width": {
                 "type": "match_parent"
               },
@@ -93,12 +87,63 @@
                 "type": "wrap_content"
               },
               "paddings": {
-                "left": 0,
-                "right": 0,
-                "top": 3,
-                "bottom": 8
+                "left": 24
               },
-              "visibility": "@{jd_day_empty_visibility}"
+              "items": [
+                {
+                  "type": "container",
+                  "orientation": "vertical",
+                  "width": {
+                    "type": "match_parent"
+                  },
+                  "height": {
+                    "type": "wrap_content"
+                  },
+                  "paddings": {
+                    "left": 24
+                  },
+                  "items": [
+                    {
+                      "type": "container",
+                      "orientation": "vertical",
+                      "width": {
+                        "type": "match_parent"
+                      },
+                      "height": {
+                        "type": "wrap_content"
+                      },
+                      "paddings": {
+                        "left": 16
+                      },
+                      "items": [
+                        {
+                          "type": "text",
+                          "text": "@{jd_day_empty_text}",
+                          "text_color": "@{jd_local_sub}",
+                          "font_size": 14,
+                          "font_size_unit": "sp",
+                          "font_weight": "regular",
+                          "font_family": "sans-serif",
+                          "text_alignment_horizontal": "left",
+                          "width": {
+                            "type": "match_parent"
+                          },
+                          "height": {
+                            "type": "wrap_content"
+                          },
+                          "paddings": {
+                            "left": 0,
+                            "right": 0,
+                            "top": 3,
+                            "bottom": 8
+                          },
+                          "visibility": "@{jd_day_empty_visibility}"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
             }
           ],
           "actions": [

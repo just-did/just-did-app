@@ -37,6 +37,7 @@ import com.zhouyp.justdid.data.theme.ThemeManager
 import com.zhouyp.justdid.domain.theme.AppearanceMode
 import com.zhouyp.justdid.domain.theme.ThemeKey
 import com.zhouyp.justdid.domain.theme.ThemeRuntimeState
+import com.zhouyp.justdid.domain.theme.ThemeCatalogStatus
 import com.zhouyp.justdid.domain.theme.ThemeVerification
 import com.zhouyp.justdid.ui.theme.justDidTokens
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -60,7 +61,10 @@ class ThemeManagementViewModel @Inject constructor(private val manager:ThemeMana
         private set
     var notice by mutableStateOf<String?>(null)
         private set
-    init{viewModelScope.launch{manager.initialize()}}
+    init{loadInstalledCatalog()}
+    fun loadInstalledCatalog(){
+        viewModelScope.launch{manager.ensureInstalledCatalog()}
+    }
     private fun runAction(block:suspend ()->Unit){
         if(busy)return
         busy=true;notice=null
@@ -81,7 +85,7 @@ class ThemeManagementViewModel @Inject constructor(private val manager:ThemeMana
         manager.lastThemeDocument()?.let{putExtra(DocumentsContract.EXTRA_INITIAL_URI,it)}
     }
     fun prepare(uris:List<Uri>){
-        if(busy||prepared!=null||uris.isEmpty())return
+        if(busy||!state.value.installedCatalogReady||prepared!=null||uris.isEmpty())return
         val token=java.util.UUID.randomUUID().toString()
         ownedToken=token;busy=true;reading=true;notice=null;results=emptyList()
         // Preparation is the only cancellable operation. Its job owns its token and
@@ -149,7 +153,7 @@ fun ThemeManagementScreen(onBack:()->Unit,viewModel:ThemeManagementViewModel=hil
     ThemeManagementContent(state,viewModel.busy,viewModel.prepared,viewModel.notice,leave,
         {launcher.launch(viewModel.pickerIntent())},viewModel::confirm,{viewModel.cancel()},
         viewModel::switch,viewModel::remove,viewModel::mode,viewModel.results,
-        reading=viewModel.reading,onCancelPreparation=viewModel::cancelPreparation)
+        reading=viewModel.reading,onCancelPreparation=viewModel::cancelPreparation,onRetryCatalog=viewModel::loadInstalledCatalog)
 }
 
 @Composable
@@ -157,14 +161,14 @@ internal fun ThemeManagementContent(
     state:ThemeRuntimeState,busy:Boolean,prepared:PreparedThemeBatch?,notice:String?,
     onBack:()->Unit,onChooseFile:()->Unit,onConfirm:(Set<Int>)->Unit,onCancel:()->Unit,
     onSwitch:(ThemeKey)->Unit,onRemove:(ThemeKey)->Unit,onMode:(AppearanceMode)->Unit,results:List<BatchThemeItem> = emptyList(),
-    reading:Boolean=false,onCancelPreparation:()->Unit={}
+    reading:Boolean=false,onCancelPreparation:()->Unit={},onRetryCatalog:()->Unit={}
 ){
     var removal by remember{mutableStateOf<ThemeKey?>(null)}
-    val allow=!busy&&state.initialized&&prepared==null&&removal==null
+    val allow=!busy&&state.initialized&&state.installedCatalogReady&&prepared==null&&removal==null
     BackHandler(enabled=true){if(!busy){
         if(removal!=null)removal=null else if(prepared!=null)onCancel() else onBack()
     }}
-    ThemePage("主题管理",{if(allow)onBack()}){
+    ThemePage("主题管理",{if(!busy&&prepared==null&&removal==null)onBack()}){
         ManagementCard {
             Text("导入安装",style=MaterialTheme.typography.titleMedium)
             Text("选择一个或多个本地 .jdtheme 文件（最多16个），逐个校验。安装不会自动应用。")
@@ -172,7 +176,7 @@ internal fun ThemeManagementContent(
                 ThemeCompactAction("选择主题文件",onChooseFile,Modifier.testTag("theme-import-action"),
                     enabled=allow,kind=ThemeActionKind.PRIMARY,visualTag="theme-import-visual")
             }
-            if(busy||!state.initialized)LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(busy||!state.initialized||state.installedCatalogStatus==ThemeCatalogStatus.LOADING)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(reading){
                 Text("正在读取并校验主题文件…",style=MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
@@ -206,6 +210,17 @@ internal fun ThemeManagementContent(
         if(state.pendingKey!=null)Text("已选中的主题会在手动返回首页后完成确认。",
             style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,
             modifier=Modifier.testTag("theme-pending-hint"))
+        if(!state.installedCatalogReady){
+            ManagementCard{
+                if(state.installedCatalogStatus==ThemeCatalogStatus.FAILED){
+                    Text("主题列表加载失败，请重试。",modifier=Modifier.testTag("theme-catalog-failed"))
+                    ThemeCompactAction("重新加载",onRetryCatalog,Modifier.testTag("theme-catalog-retry"),
+                        enabled=!busy,kind=ThemeActionKind.OUTLINED,visualTag="theme-catalog-retry-visual")
+                }else{
+                    Text("正在加载已安装主题…",modifier=Modifier.testTag("theme-catalog-loading"))
+                }
+            }
+        }else{
         ThemeVersionCompactRow("内置默认主题","V1 · 不可卸载",state.selectedKey==ThemeKey.Builtin,
             allow,{onSwitch(ThemeKey.Builtin)},null,pending=state.pendingKey==ThemeKey.Builtin)
         state.installed.forEach{item->
@@ -213,7 +228,8 @@ internal fun ThemeManagementContent(
                 allow&&item.compatible,{onSwitch(item.key)},
                 if(allow&&state.activeKey!=item.key&&state.pendingKey!=item.key)({removal=item.key})else null,pending=state.pendingKey==item.key,verification=item.verification)
         }
-        if(state.initialized&&state.installed.isEmpty())Text("还没有安装的独立主题。")
+        if(state.installed.isEmpty())Text("还没有安装的独立主题。")
+        }
     }
     prepared?.let{batch->
         // Recreating the dialog must not silently restore any prior risk permission.
